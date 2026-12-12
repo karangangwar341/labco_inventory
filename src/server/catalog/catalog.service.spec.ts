@@ -30,9 +30,11 @@ describe('Catalog Services (T-005: Categories, Products, Units & Duplicate Detec
       },
       product: {
         findUnique: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn(),
         findMany: vi.fn(),
         update: vi.fn(),
+        delete: vi.fn(),
         count: vi.fn(),
       },
       productVersion: {
@@ -43,6 +45,31 @@ describe('Catalog Services (T-005: Categories, Products, Units & Duplicate Detec
       },
       inventoryBalance: {
         findFirst: vi.fn(),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+      reservation: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      ledgerEntry: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      stockRequestLine: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      shipmentLine: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      productionInput: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      productionOutput: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      departmentIssue: {
+        count: vi.fn().mockResolvedValue(0),
+      },
+      departmentReturn: {
+        count: vi.fn().mockResolvedValue(0),
       },
       stockLocation: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -493,6 +520,150 @@ describe('Catalog Services (T-005: Categories, Products, Units & Duplicate Detec
         'su-1',
         expect.anything(),
       );
+    });
+
+    it('blocks Store Admin from deleting products', async () => {
+      const storeAdmin: any = { id: 'sa-1', role: UserRole.STORE_ADMIN };
+      await expect(productsService.delete('prod-1', storeAdmin)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('blocks Project Admin from deleting company or other project products', async () => {
+      const projectAdmin: any = { id: 'pa-1', role: UserRole.PROJECT_ADMIN };
+      mockPrisma.user.findUnique.mockResolvedValue({ projectId: 'project-1' });
+      mockPrisma.product.findUnique.mockResolvedValue({
+        id: 'prod-1',
+        name: 'Company Solvent',
+        ownerScope: CatalogScope.COMPANY,
+        projectId: null,
+        categoryId: 'cat-1',
+        status: ProductStatus.APPROVED,
+      });
+
+      await expect(productsService.delete('prod-1', projectAdmin)).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws NotFoundException when deleting a non-existent product', async () => {
+      const superAdmin: any = { id: 'su-1', role: UserRole.SUPER_ADMIN };
+      mockPrisma.product.findUnique.mockResolvedValue(null);
+
+      await expect(productsService.delete('missing-prod', superAdmin)).rejects.toThrow(NotFoundException);
+    });
+
+    it('blocks product deletion when active stock is present in any warehouse', async () => {
+      const superAdmin: any = { id: 'su-1', role: UserRole.SUPER_ADMIN };
+      mockPrisma.product.findUnique.mockResolvedValue({
+        id: 'prod-1',
+        name: 'Acetone',
+        ownerScope: CatalogScope.COMPANY,
+        projectId: null,
+        categoryId: 'cat-1',
+        status: ProductStatus.APPROVED,
+      });
+      mockPrisma.inventoryBalance.findMany.mockResolvedValue([
+        { id: 'bal-1', locationId: 'loc-wh-1' },
+      ]);
+
+      await expect(productsService.delete('prod-1', superAdmin)).rejects.toThrow(ConflictException);
+      expect(mockPrisma.product.delete).not.toHaveBeenCalled();
+    });
+
+    it('blocks product deletion when historical ledger entries exist', async () => {
+      const superAdmin: any = { id: 'su-1', role: UserRole.SUPER_ADMIN };
+      mockPrisma.product.findUnique.mockResolvedValue({
+        id: 'prod-1',
+        name: 'Acetone',
+        ownerScope: CatalogScope.COMPANY,
+        projectId: null,
+        categoryId: 'cat-1',
+        status: ProductStatus.APPROVED,
+      });
+      mockPrisma.inventoryBalance.findMany.mockResolvedValue([]);
+      mockPrisma.ledgerEntry.count.mockResolvedValue(3);
+
+      await expect(productsService.delete('prod-1', superAdmin)).rejects.toThrow(ConflictException);
+      expect(mockPrisma.product.delete).not.toHaveBeenCalled();
+    });
+
+    it('deletes product when no active stock and no historical references exist', async () => {
+      const projectAdmin: any = { id: 'pa-1', role: UserRole.PROJECT_ADMIN };
+      mockPrisma.user.findUnique.mockResolvedValue({ projectId: 'project-1' });
+      mockPrisma.product.findUnique.mockResolvedValue({
+        id: 'prod-1',
+        name: 'Custom Reagent',
+        ownerScope: CatalogScope.PROJECT,
+        projectId: 'project-1',
+        categoryId: 'cat-1',
+        status: ProductStatus.APPROVED,
+      });
+      mockPrisma.inventoryBalance.findMany.mockResolvedValue([]);
+      mockPrisma.product.delete.mockResolvedValue({ id: 'prod-1' });
+
+      const res = await productsService.delete('prod-1', projectAdmin);
+
+      expect(res).toEqual({
+        success: true,
+        message: 'Product "Custom Reagent" deleted successfully',
+      });
+      expect(mockPrisma.product.delete).toHaveBeenCalledWith({ where: { id: 'prod-1' } });
+      expect(mockPrisma.auditEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'PRODUCT_DELETED',
+            entityType: 'Product',
+            entityId: 'prod-1',
+          }),
+        }),
+      );
+    });
+
+    it('blocks creating a product with a duplicate name (case-insensitive)', async () => {
+      const superAdmin: any = { id: 'su-1', role: UserRole.SUPER_ADMIN };
+      mockPrisma.category.findUnique.mockResolvedValue({
+        id: 'cat-1',
+        ownerScope: CatalogScope.COMPANY,
+        projectId: null,
+        parent: null,
+      });
+      mockPrisma.product.findFirst.mockResolvedValue({ id: 'prod-existing', name: 'Acetone' });
+
+      await expect(
+        productsService.create(
+          {
+            name: '  acetone ',
+            categoryId: 'cat-1',
+            kind: ProductKind.RAW_MATERIAL,
+            quantityPrecision: 0,
+            allowFractional: false,
+            minQuantity: 0,
+            units: [{ unitName: 'Bottle', isBaseUnit: true, conversionToBase: 1 }],
+          },
+          superAdmin,
+        ),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('skips bulk product creation when a product with the same name already exists', async () => {
+      const superAdmin: any = { id: 'su-1', role: UserRole.SUPER_ADMIN };
+      mockPrisma.category.findFirst.mockResolvedValue({ id: 'cat-reagents' });
+      mockPrisma.product.findUnique.mockResolvedValue(null);
+      mockPrisma.product.findFirst.mockResolvedValue({ id: 'prod-existing' });
+
+      const res = await productsService.createBulk(
+        {
+          items: [
+            {
+              name: 'Hydrochloric Acid 37%',
+              categoryName: 'Reagents',
+              unitName: 'BOTTLE',
+            },
+          ],
+        },
+        superAdmin,
+      );
+
+      expect(res.totalCreated).toBe(0);
+      expect(res.totalSkipped).toBe(1);
+      expect(res.skipped[0].reason).toBe('A product with this name already exists');
     });
 });
 });

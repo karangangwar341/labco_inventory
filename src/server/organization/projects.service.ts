@@ -420,8 +420,14 @@ export class ProjectsService {
       const existing = await this.prisma.product.findUnique({
         where: { duplicateKey },
       });
+      const existingByName = this.prisma.product.findFirst
+        ? await this.prisma.product.findFirst({
+            where: { name: { equals: src.name.trim(), mode: 'insensitive' } },
+            select: { id: true },
+          })
+        : null;
 
-      if (existing) {
+      if (existing || existingByName) {
         skippedCount++;
         continue;
       }

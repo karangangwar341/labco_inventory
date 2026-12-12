@@ -78,6 +78,10 @@ export function CatalogView() {
   const [deleteCategoryError, setDeleteCategoryError] = useState<string | null>(null);
   const [categorySuccessNotice, setCategorySuccessNotice] = useState<string | null>(null);
 
+  // Product Delete state
+  const [deletingProduct, setDeletingProduct] = useState<CatalogProduct | null>(null);
+  const [deleteProductError, setDeleteProductError] = useState<string | null>(null);
+
   // Taxonomy view filter and layout controls
   const [taxonomySearch, setTaxonomySearch] = useState('');
   const [taxonomyFilter, setTaxonomyFilter] = useState<'ALL' | 'WITH_PRODUCTS' | 'WITH_SUBS'>('ALL');
@@ -451,6 +455,20 @@ export function CatalogView() {
       setDeleteCategoryError(error instanceof Error ? error.message : 'Category could not be deleted.'),
   });
 
+  const deleteProductMutation = useMutation({
+    mutationFn: (id: string) => catalogService.deleteProduct(id),
+    onSuccess: async () => {
+      await invalidation.afterCatalogMutation(queryClient);
+      setDeletingProduct(null);
+      setDeleteProductError(null);
+      setSelectedProductId(null);
+      setCategorySuccessNotice('Product deleted successfully');
+      setTimeout(() => setCategorySuccessNotice(null), 4000);
+    },
+    onError: (error) =>
+      setDeleteProductError(error instanceof Error ? error.message : 'Product could not be deleted.'),
+  });
+
   const handleSaveBrand = () => {
     const trimmed = brandName.trim();
     if (!trimmed) {
@@ -688,6 +706,18 @@ export function CatalogView() {
                     Edit
                   </Button>
                 </Link>
+              )}
+              {canEdit(product) && (
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => {
+                    setDeleteProductError(null);
+                    setDeletingProduct(product);
+                  }}
+                >
+                  Delete
+                </Button>
               )}
             </div>
           );
@@ -2015,6 +2045,18 @@ export function CatalogView() {
                       </Button>
                     </Link>
                   )}
+                {canEdit(selectedProduct) && (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      setDeleteProductError(null);
+                      setDeletingProduct(selectedProduct);
+                    }}
+                  >
+                    Delete Product
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -2229,6 +2271,81 @@ export function CatalogView() {
                       size="sm"
                       isLoading={deleteCategoryMutation.isPending}
                       onClick={() => deleteCategoryMutation.mutate(deletingCategory.id)}
+                    >
+                      Confirm Delete
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </Modal>
+      )}
+
+      {/* Delete Product Modal */}
+      {deletingProduct && (
+        <Modal
+          isOpen={Boolean(deletingProduct)}
+          onClose={() => {
+            setDeletingProduct(null);
+            setDeleteProductError(null);
+          }}
+          title={`Delete Product "${deletingProduct.name}"`}
+          maxWidth="md"
+        >
+          {(() => {
+            const stockInfo = stockByProductId.get(deletingProduct.id);
+            const activeStockQty = (stockInfo?.usableQty || 0) + (stockInfo?.reservedQty || 0);
+            const hasActiveStock = activeStockQty > 0;
+
+            return (
+              <div className="space-y-4 pt-2">
+                {deleteProductError && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-lg text-xs text-rose-700">
+                    {deleteProductError}
+                  </div>
+                )}
+
+                {hasActiveStock ? (
+                  <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 space-y-1.5">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <span>⚠️</span> Active stock present
+                    </div>
+                    <p>
+                      This product cannot be deleted because active stock (<strong>{activeStockQty} {stockInfo?.unit || deletingProduct.baseUnit || 'Units'}</strong>) is currently present in warehouse/location inventory.
+                    </p>
+                    <p className="text-[11px] text-amber-700">
+                      Please clear or transfer all active stock from every warehouse/location before deleting this product.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2 text-xs text-slate-600">
+                    <p>
+                      Are you sure you want to permanently delete <strong>{deletingProduct.name}</strong>?
+                    </p>
+                    <p className="text-slate-400 text-[11px]">
+                      Deletion is only permitted when no active stock is present in any warehouse and no historical ledger or transaction records reference this product. This action cannot be undone.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setDeletingProduct(null);
+                      setDeleteProductError(null);
+                    }}
+                  >
+                    {hasActiveStock ? 'Close' : 'Cancel'}
+                  </Button>
+                  {!hasActiveStock && (
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      isLoading={deleteProductMutation.isPending}
+                      onClick={() => deleteProductMutation.mutate(deletingProduct.id)}
                     >
                       Confirm Delete
                     </Button>

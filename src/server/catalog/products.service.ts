@@ -56,6 +56,27 @@ export class ProductsService {
     this.productsCache.clear();
   }
 
+  private async assertUniqueProductName(
+    name: string,
+    excludeProductId?: string,
+    tx: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const normalizedName = name.trim();
+    if (!normalizedName || !tx.product.findFirst) return;
+    const existingByName = await tx.product.findFirst({
+      where: {
+        name: { equals: normalizedName, mode: 'insensitive' },
+        ...(excludeProductId ? { id: { not: excludeProductId } } : {}),
+      },
+      select: { id: true, name: true },
+    });
+    if (existingByName) {
+      throw new ConflictException(
+        `A product named "${existingByName.name}" already exists. Product names must be unique.`,
+      );
+    }
+  }
+
   private specificationSnapshot(dto: CreateProductDto): Prisma.InputJsonObject {
     return {
       name: dto.name.trim(),
@@ -161,7 +182,11 @@ export class ProductsService {
       throw new ForbiddenException('Choose a category available in your catalog');
     }
 
+    await this.assertUniqueProductName(dto.name);
+
     // Compute deterministic duplicate key (D-003)
+    await this.assertUniqueProductName(dto.name);
+
     const duplicateKey = computeDuplicateKey({
       ownerScope,
       projectId,
@@ -437,8 +462,20 @@ export class ProductsService {
           where: { duplicateKey },
         });
 
-        if (existing) {
-          skipped.push({ name: productName, reason: 'Duplicate product already exists in scope' });
+        const existingByName = tx.product.findFirst
+          ? await tx.product.findFirst({
+              where: { name: { equals: productName, mode: 'insensitive' } },
+              select: { id: true },
+            })
+          : null;
+
+        if (existing || existingByName) {
+          skipped.push({
+            name: productName,
+            reason: existingByName
+              ? 'A product with this name already exists'
+              : 'Duplicate product already exists in scope',
+          });
           continue;
         }
 
@@ -615,6 +652,8 @@ export class ProductsService {
       throw new ForbiddenException('Choose a category available in this catalog');
     }
 
+    await this.assertUniqueProductName(dto.name, id);
+
     const duplicateKey = computeDuplicateKey({
       ownerScope: product.ownerScope,
       projectId: product.projectId,
@@ -729,6 +768,7 @@ export class ProductsService {
       minQuantity: string; minOrderQuantity?: string; attributes: Array<{ attributeName: string; value: string; unit: string | null; sortOrder: number }>;
       units: Array<{ unitName: string; isBaseUnit: boolean; conversionToBase: string }>;
     };
+
     const duplicateKey = computeDuplicateKey({
       ownerScope: version.product.ownerScope,
       projectId: version.product.projectId,
@@ -739,6 +779,7 @@ export class ProductsService {
     });
 
     const reviewed = await this.prisma.$transaction(async (tx) => {
+      await this.assertUniqueProductName(specification.name, productId, tx);
       const duplicate = await tx.product.findUnique({ where: { duplicateKey } });
       if (duplicate && duplicate.id !== productId) {
         throw new ConflictException('An identical product already exists in this catalog');
@@ -1079,5 +1120,133 @@ export class ProductsService {
     );
     this.invalidateCache();
     return reviewed;
+  }
+
+  async delete(id: string, user: AuthenticatedUser) {
+    if (user.role === UserRole.STORE_ADMIN) {
+      throw new ForbiddenException('Store Admin cannot delete products');
+    }
+
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        ownerScope: true,
+        projectId: true,
+        categoryId: true,
+        status: true,
+      },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Product not found');
+    }
+
+    if (user.role === UserRole.PROJECT_ADMIN) {
+      const dbUser = await this.prisma.user.findUnique({
+        where: { id: user.id },
+        select: { projectId: true },
+      });
+      if (
+        !dbUser?.projectId ||
+        product.ownerScope !== CatalogScope.PROJECT ||
+        product.projectId !== dbUser.projectId
+      ) {
+        throw new ForbiddenException('Project Admin can only delete products owned by their project');
+      }
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const activeBalances = await tx.inventoryBalance.findMany({
+        where: {
+          productId: id,
+          OR: [
+            { usableQty: { gt: 0 } },
+            { reservedQty: { gt: 0 } },
+          ],
+        },
+        select: {
+          id: true,
+          locationId: true,
+        },
+      });
+
+      if (activeBalances.length > 0) {
+        throw new ConflictException(
+          `Cannot delete product "${product.name}" because active stock is present in ${activeBalances.length} warehouse/location(s). Clear or transfer all stock before deleting.`,
+        );
+      }
+
+      if (tx.reservation) {
+        const activeReservationsCount = await tx.reservation.count({
+          where: {
+            productId: id,
+            status: 'ACTIVE',
+          },
+        });
+        if (activeReservationsCount > 0) {
+          throw new ConflictException(
+            `Cannot delete product "${product.name}" because it has ${activeReservationsCount} active stock reservation(s).`,
+          );
+        }
+      }
+
+      const restrictedChecks: Array<{ label: string; count: number }> = [];
+      if (tx.ledgerEntry) {
+        restrictedChecks.push({ label: 'ledger entries', count: await tx.ledgerEntry.count({ where: { productId: id } }) });
+      }
+      if (tx.stockRequestLine) {
+        restrictedChecks.push({ label: 'stock requests', count: await tx.stockRequestLine.count({ where: { productId: id } }) });
+      }
+      if (tx.shipmentLine) {
+        restrictedChecks.push({ label: 'shipments', count: await tx.shipmentLine.count({ where: { productId: id } }) });
+      }
+      if (tx.productionInput || tx.productionOutput) {
+        const prodIn = tx.productionInput ? await tx.productionInput.count({ where: { productId: id } }) : 0;
+        const prodOut = tx.productionOutput ? await tx.productionOutput.count({ where: { productId: id } }) : 0;
+        restrictedChecks.push({ label: 'production runs', count: prodIn + prodOut });
+      }
+      if (tx.departmentIssue || tx.departmentReturn) {
+        const deptIssue = tx.departmentIssue ? await tx.departmentIssue.count({ where: { productId: id } }) : 0;
+        const deptReturn = tx.departmentReturn ? await tx.departmentReturn.count({ where: { productId: id } }) : 0;
+        restrictedChecks.push({ label: 'department issues/returns', count: deptIssue + deptReturn });
+      }
+      if (tx.reservation) {
+        restrictedChecks.push({ label: 'reservations', count: await tx.reservation.count({ where: { productId: id } }) });
+      }
+
+      const blockingRefs = restrictedChecks.filter((c) => c.count > 0).map((c) => c.label);
+      if (blockingRefs.length > 0) {
+        throw new ConflictException(
+          `Cannot delete product "${product.name}" because it is referenced by existing ${blockingRefs.join(', ')}.`,
+        );
+      }
+
+      await tx.product.delete({ where: { id } });
+
+      if (tx.auditEvent) {
+        await tx.auditEvent.create({
+          data: {
+            actorUserId: user.id,
+            action: 'PRODUCT_DELETED',
+            entityType: 'Product',
+            entityId: id,
+            beforeJson: {
+              id: product.id,
+              name: product.name,
+              ownerScope: product.ownerScope,
+              projectId: product.projectId,
+              categoryId: product.categoryId,
+              status: product.status,
+            },
+            reason: `Deleted product "${product.name}"`,
+          },
+        });
+      }
+    });
+
+    this.invalidateCache();
+    return { success: true, message: `Product "${product.name}" deleted successfully` };
   }
 }

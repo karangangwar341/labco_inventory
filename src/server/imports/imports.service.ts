@@ -707,8 +707,14 @@ export class ImportsService {
           const existing = await tx.product.findUnique({
             where: { duplicateKey },
           });
+          const existingByName = tx.product.findFirst
+            ? await tx.product.findFirst({
+                where: { name: { equals: productName, mode: 'insensitive' } },
+                select: { id: true },
+              })
+            : null;
 
-          if (!existing) {
+          if (!existing && !existingByName) {
             const product = await tx.product.create({
               data: {
                 ownerScope,

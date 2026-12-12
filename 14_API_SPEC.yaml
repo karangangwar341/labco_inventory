@@ -190,6 +190,18 @@ paths:
         "200": { description: Product version submitted for approval }
         "403": { description: Outside caller's catalog scope }
         "409": { description: Duplicate product or another change is pending }
+    delete:
+      summary: Permanently delete a product when no active stock exists in any warehouse or location and no historical ledger/transaction records reference it.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Product deleted successfully }
+        "403": { description: Outside caller's catalog scope or Store Admin forbidden }
+        "404": { description: Product not found }
+        "409": { description: Product has active stock in one or more warehouses/locations or has historical transaction references }
   /products/{id}/versions/{versionId}/review:
     post:
       summary: Super Admin approves or rejects a proposed product specification version.

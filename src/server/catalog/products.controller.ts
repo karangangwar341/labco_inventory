@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Param,
   Body,
   Query,
@@ -119,5 +120,14 @@ export class ProductsController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.productsService.reviewVersion(id, versionId, dto, user);
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PROJECT_ADMIN)
+  @ApiOperation({ summary: 'Delete a product if no active stock is present in any warehouse' })
+  @ApiResponse({ status: 200, description: 'Product deleted successfully' })
+  @ApiResponse({ status: 409, description: 'Product has active stock or historical ledger/transaction records' })
+  delete(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.productsService.delete(id, user);
   }
 }

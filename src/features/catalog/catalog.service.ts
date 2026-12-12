@@ -48,6 +48,10 @@ export const catalogService = {
     return apiClient.patch<ProductVersionSummaryDto>(endpoints.catalog.productById(id), payload);
   },
 
+  deleteProduct: async (id: string): Promise<{ success: boolean; message: string }> => {
+    return apiClient.delete<{ success: boolean; message: string }>(endpoints.catalog.productById(id));
+  },
+
   reviewProduct: async (id: string, payload: ReviewProductDto): Promise<CatalogProduct> => {
     return apiClient.post(endpoints.catalog.reviewProduct(id), payload);
   },
