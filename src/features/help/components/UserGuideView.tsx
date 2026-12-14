@@ -1375,7 +1375,6 @@ function renderScreenMockup(
                     <div className="font-semibold text-slate-900">XRay Gauze Swab 10x10 12P T13</div>
                     <div className="flex items-center gap-1 mt-0.5">
                       <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px]">AI Match 96%</span>
-                      <span className="px-1 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[9px]">AI</span>
                     </div>
                     <MarkerPin num={3} className="-top-1 -left-1" />
                   </td>
