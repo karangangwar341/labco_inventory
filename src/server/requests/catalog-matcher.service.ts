@@ -56,6 +56,8 @@ const UNIT_ALIASES: Record<string, string[]> = {
 function normalizeText(value: string): string {
   return value
     .toLowerCase()
+    .replace(/(\d+)\s*[x×*]\s*(\d+)/g, '$1x$2')
+    .replace(/\bguaze\b/g, 'gauze')
     .replace(/\bx[\s-]*ray\b/g, 'xray')
     .replace(/\bt[\s-]*(\d+)\b/g, 't$1')
     .replace(/(\d+)\s*(?:p|ply)\b/g, '$1 ply')
@@ -300,19 +302,44 @@ export class CatalogMatcherService {
     const queryTokens = tokenize(queryName);
     const prodTokens = tokenize(productName);
 
-    // Token containment boost (e.g. "HCL 37%" vs "Hydrochloric Acid 37% LR")
+    // Token containment & recall (e.g. "HCL 37%" vs "Hydrochloric Acid 37% LR" or abbreviated bill names)
     const querySet = new Set(queryTokens);
     const prodSet = new Set(prodTokens);
     const allQueryInProd = queryTokens.length > 0 && queryTokens.every((t) => prodSet.has(t));
     const allProdInQuery = prodTokens.length > 0 && prodTokens.every((t) => querySet.has(t));
 
+    let sharedTokens = 0;
+    for (const t of querySet) {
+      if (prodSet.has(t)) sharedTokens++;
+    }
+    const tokenRecall = querySet.size > 0 ? sharedTokens / querySet.size : 0;
+
     const jaccard = jaccardTokenSimilarity(queryTokens, prodTokens);
     const dice = diceSimilarity(normQuery, normProd);
     const lev = levenshteinSimilarity(normQuery, normProd);
 
-    let baseScore = jaccard * 0.45 + dice * 0.3 + lev * 0.25;
+    let baseScore = jaccard * 0.30 + tokenRecall * 0.30 + dice * 0.22 + lev * 0.18;
     if (allQueryInProd || allProdInQuery) {
       baseScore = Math.max(baseScore, 0.85);
+    }
+
+    // Spec/variant conflict penalty (e.g. T-13 vs T-17, 25x25 vs 30x30, 8 Ply vs 12 Ply)
+    let specPenalty = 0;
+    const extractSpecs = (text: string): { tCodes: string[]; dims: string[]; plies: string[] } => ({
+      tCodes: text.match(/\bt\d+\b/g) ?? [],
+      dims: text.match(/\b\d+x\d+\b/g) ?? [],
+      plies: text.match(/\b\d+\s+ply\b/g) ?? [],
+    });
+    const qSpecs = extractSpecs(normQuery);
+    const pSpecs = extractSpecs(normProd);
+    if (qSpecs.tCodes.length > 0 && pSpecs.tCodes.length > 0 && !qSpecs.tCodes.some((c) => pSpecs.tCodes.includes(c))) {
+      specPenalty += 0.12;
+    }
+    if (qSpecs.dims.length > 0 && pSpecs.dims.length > 0 && !qSpecs.dims.some((d) => pSpecs.dims.includes(d))) {
+      specPenalty += 0.12;
+    }
+    if (qSpecs.plies.length > 0 && pSpecs.plies.length > 0 && !qSpecs.plies.some((p) => pSpecs.plies.includes(p))) {
+      specPenalty += 0.10;
     }
 
     // Category / brand context boost
@@ -328,6 +355,6 @@ export class CatalogMatcherService {
       }
     }
 
-    return Math.min(0.99, baseScore + contextBoost);
+    return Math.max(0, Math.min(0.99, baseScore + contextBoost - specPenalty));
   }
 }

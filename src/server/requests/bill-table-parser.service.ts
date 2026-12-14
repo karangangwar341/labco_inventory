@@ -25,20 +25,22 @@ export interface ParsedBillResult {
 
 const NOISE_LINE_PATTERNS = [
   /\b(sub\s*-?\s*total|grand\s*total|net\s*amount|total\s*amount|amount\s*payable|balance\s*due|round\s*off)\b/i,
-  /\b(cgst|sgst|igst|vat|gstin|gst\s*@|taxable\s*value|tax\s*amount|discount)\b/i,
+  /\b(cgst|sgst|igst|vat|gstin|gst\s*@|taxable\s*value|tax\s*amount|discount|hsn|sac)\b/i,
   /\b(authorized\s*signatory|thank\s*you|terms\s*&?\s*conditions|bank\s*details|ifsc|account\s*no)\b/i,
+  /\b(phone|tel|mob|mobile|email|www\.|https?:\/\/|bill\s*to|ship\s*to)\b/i,
   /^(invoice|bill|challan|tax\s*invoice|proforma|receipt|date|page\s*\d+)\b/i,
 ];
 
 const HEADER_KEYWORDS = {
+  serial: /^(?:sr\.?|s\.?no\.?|sl\.?\s*no\.?|#)$/i,
   description: /\b(item|product|description|particulars|material|goods|name|commodity)\b/i,
-  quantity: /\b(qty|quantity|nos|pcs|units|count)\b/i,
+  quantity: /\b(qty|qnty|quantity|nos|pcs|units|count|ordered|dispatched)\b/i,
   unit: /\b(unit|uom|pkg|pack)\b/i,
   price: /\b(rate|price|mrp|amount|total|value|tax|gst|disc|net)\b/i,
 };
 
 const KNOWN_UNITS =
-  '(?:kgs?|g|gm|gms|grams?|mg|l|ltr|ltrs|litre|litres|ml|pcs|pc|pieces?|nos|no|units?|box|boxes|pack|packs|pkt|pkts|pouch|pouches|bottle|bottles|btl|btls|vial|vials|bag|bags|roll|rolls|can|cans|drum|drums|set|sets|pair|pairs|kit|kits|strips?|tabs?|tablets?|caps?|capsules?|ampoules?|tubes?|jars?|cartons?|ctn)';
+  '(?:kgs?|g|gm|gms|grams?|mg|l|ltr|ltrs|litre|litres|ml|pcs|pc|pieces?|nos|no|units?|box|boxes|pack|packs|pkt|pkts|pouch|pouches|bottle|bottles|btl|btls|vial|vials|bag|bags|roll|rolls|sheet|sheets|pad|pads|sachet|sachets|can|cans|drum|drums|set|sets|pair|pairs|kit|kits|strips?|tabs?|tablets?|caps?|capsules?|ampoules?|tubes?|jars?|cartons?|ctn)';
 
 @Injectable()
 export class BillTableParserService {
@@ -114,32 +116,75 @@ export class BillTableParserService {
   }
 
   private parseCoordinateRows(rows: CoordinateToken[][]): ParsedBillItem[] {
-    let headerIdx = -1;
-    let descColX: [number, number] | null = null;
-    let qtyColX: [number, number] | null = null;
-    let unitColX: [number, number] | null = null;
+    type ColKind = 'serial' | 'description' | 'quantity' | 'unit' | 'price';
+    interface DetectedCol {
+      kind: ColKind;
+      centerX: number;
+      rightX: number;
+      minX: number;
+      maxX: number;
+    }
 
-    for (let i = 0; i < Math.min(rows.length, 25); i++) {
+    let headerIdx = -1;
+    let detectedCols: DetectedCol[] = [];
+
+    for (let i = 0; i < Math.min(rows.length, 35); i++) {
       const rowText = rows[i].map((t) => t.text).join(' ');
       if (HEADER_KEYWORDS.description.test(rowText) && HEADER_KEYWORDS.quantity.test(rowText)) {
         headerIdx = i;
+        const cols: DetectedCol[] = [];
         for (const token of rows[i]) {
           const text = token.text.trim();
-          const minX = token.x - 25;
-          const maxX = token.x + (token.width || 40) + 45;
-          if (!descColX && HEADER_KEYWORDS.description.test(text)) {
-            descColX = [minX, maxX + 120];
-          } else if (!qtyColX && HEADER_KEYWORDS.quantity.test(text)) {
-            qtyColX = [minX, maxX];
-          } else if (!unitColX && HEADER_KEYWORDS.unit.test(text)) {
-            unitColX = [minX, maxX];
+          const width = token.width || Math.max(24, text.length * 7);
+          const centerX = token.x + width / 2;
+
+          let kind: ColKind | null = null;
+          if (HEADER_KEYWORDS.serial.test(text) && !cols.some((c) => c.kind === 'serial')) {
+            kind = 'serial';
+          } else if (HEADER_KEYWORDS.description.test(text) && !cols.some((c) => c.kind === 'description')) {
+            kind = 'description';
+          } else if (HEADER_KEYWORDS.quantity.test(text) && !cols.some((c) => c.kind === 'quantity')) {
+            kind = 'quantity';
+          } else if (HEADER_KEYWORDS.unit.test(text) && !cols.some((c) => c.kind === 'unit')) {
+            kind = 'unit';
+          } else if (HEADER_KEYWORDS.price.test(text)) {
+            kind = 'price';
+          }
+
+          if (kind) {
+            cols.push({ kind, centerX, rightX: token.x + width, minX: 0, maxX: Infinity });
           }
         }
-        break;
+
+        if (cols.some((c) => c.kind === 'description') && cols.some((c) => c.kind === 'quantity')) {
+          cols.sort((a, b) => a.centerX - b.centerX);
+          for (let cIdx = 0; cIdx < cols.length; cIdx++) {
+            const prev = cols[cIdx - 1];
+            const next = cols[cIdx + 1];
+            if (prev) {
+              const mid = (prev.centerX + cols[cIdx].centerX) / 2;
+              cols[cIdx].minX = prev.kind === 'serial' ? Math.min(mid, prev.rightX + 20) : mid;
+            } else {
+              cols[cIdx].minX = -Infinity;
+            }
+            if (next) {
+              const mid = (cols[cIdx].centerX + next.centerX) / 2;
+              cols[cIdx].maxX = cols[cIdx].kind === 'serial' ? Math.min(mid, cols[cIdx].rightX + 20) : mid;
+            } else {
+              cols[cIdx].maxX = Infinity;
+            }
+          }
+          detectedCols = cols;
+          break;
+        }
       }
     }
 
-    if (headerIdx === -1 || !descColX || !qtyColX) {
+    const descCol = detectedCols.find((c) => c.kind === 'description');
+    const qtyCol = detectedCols.find((c) => c.kind === 'quantity');
+    const unitCol = detectedCols.find((c) => c.kind === 'unit');
+
+    if (headerIdx === -1 || !descCol || !qtyCol) {
       return [];
     }
 
@@ -149,13 +194,15 @@ export class BillTableParserService {
       const fullLine = row.map((t) => t.text).join(' ').trim();
       if (!fullLine || NOISE_LINE_PATTERNS.some((p) => p.test(fullLine))) continue;
 
-      const qtyTokens = row.filter((t) => t.x >= qtyColX![0] && t.x <= qtyColX![1]);
-      const unitTokens = unitColX ? row.filter((t) => t.x >= unitColX![0] && t.x <= unitColX![1]) : [];
-      const descTokens = row.filter((t) => {
-        if (qtyColX && t.x >= qtyColX[0] && t.x <= qtyColX[1]) return false;
-        if (unitColX && t.x >= unitColX[0] && t.x <= unitColX[1]) return false;
-        return t.x >= descColX![0] && t.x < qtyColX![0];
-      });
+      const tokenCenter = (t: CoordinateToken) => t.x + (t.width || 20) / 2;
+      const inCol = (t: CoordinateToken, col: DetectedCol) => {
+        const cx = tokenCenter(t);
+        return cx >= col.minX && cx < col.maxX;
+      };
+
+      const qtyTokens = row.filter((t) => inCol(t, qtyCol));
+      const unitTokens = unitCol ? row.filter((t) => inCol(t, unitCol)) : [];
+      const descTokens = row.filter((t) => inCol(t, descCol));
 
       const qtyMatch = qtyTokens
         .map((t) => t.text)
@@ -195,16 +242,22 @@ export class BillTableParserService {
       .filter((l) => l.length >= 3);
 
     const items: ParsedBillItem[] = [];
+    const trailingExplicitUnitRegex = new RegExp(
+      `^(?:\\d{1,3}[.)]?\\s+)?(.+?)\\s+(\\d+(?:\\.\\d+)?)\\s*(${KNOWN_UNITS})\\b\\.?(?:\\s+[\\d.,/%-]+)*$`,
+      'i',
+    );
     const trailingQtyUnitRegex = new RegExp(
-      `^(?:\\d{1,3}[.)]?\\s+)?(.+)\\s+(\\d+(?:\\.\\d+)?)\\s*(${KNOWN_UNITS})?(?:\\s+[\\d.,]+)*$`,
+      `^(?:\\d{1,3}[.)]?\\s+)?(.+)\\s+(\\d+(?:\\.\\d+)?)\\s*(${KNOWN_UNITS})?\\.?(?:\\s+[\\d.,]+)*$`,
       'i',
     );
     const leadingQtyUnitRegex = new RegExp(
-      `^(\\d+(?:\\.\\d+)?)\\s*(${KNOWN_UNITS})\\s+(?:of\\s+)?(.+?)$`,
+      `^(\\d+(?:\\.\\d+)?)\\s*(${KNOWN_UNITS})\\.?\\s+(?:of\\s+)?(.+?)$`,
       'i',
     );
 
-    for (const line of lines) {
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/[|\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (line.length < 3) continue;
       if (NOISE_LINE_PATTERNS.some((p) => p.test(line))) continue;
       if (HEADER_KEYWORDS.description.test(line) && HEADER_KEYWORDS.quantity.test(line)) continue;
 
@@ -218,18 +271,25 @@ export class BillTableParserService {
         .replace(/(?:\s+\d[\d,]*\.\d{2}){1,3}\s*$/, '')
         .trim();
 
-      const m1 = strippedPrices.match(trailingQtyUnitRegex);
-      if (m1) {
-        rawName = this.cleanProductName(m1[1]);
-        quantity = Number(m1[2]);
-        unit = m1[3] || null;
+      const mExplicit = strippedPrices.match(trailingExplicitUnitRegex);
+      if (mExplicit) {
+        rawName = this.cleanProductName(mExplicit[1]);
+        quantity = Number(mExplicit[2]);
+        unit = mExplicit[3] || null;
       } else {
-        const withoutSerial = strippedPrices.replace(/^\d{1,3}[.)]\s+/, '').trim();
-        const m2 = withoutSerial.match(leadingQtyUnitRegex);
-        if (m2) {
-          quantity = Number(m2[1]);
-          unit = m2[2] || null;
-          rawName = this.cleanProductName(m2[3]);
+        const m1 = strippedPrices.match(trailingQtyUnitRegex);
+        if (m1) {
+          rawName = this.cleanProductName(m1[1]);
+          quantity = Number(m1[2]);
+          unit = m1[3] || null;
+        } else {
+          const withoutSerial = strippedPrices.replace(/^\d{1,3}[.)]\s+/, '').trim();
+          const m2 = withoutSerial.match(leadingQtyUnitRegex);
+          if (m2) {
+            quantity = Number(m2[1]);
+            unit = m2[2] || null;
+            rawName = this.cleanProductName(m2[3]);
+          }
         }
       }
 

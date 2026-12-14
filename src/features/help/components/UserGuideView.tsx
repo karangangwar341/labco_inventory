@@ -23,7 +23,7 @@ interface GuideSection {
   screenshot: {
     title: string;
     url: string;
-    type: 'catalog' | 'stock-in' | 'shipment' | 'clone-modal' | 'manufacturing' | 'departments' | 'navigation';
+    type: 'catalog' | 'stock-in' | 'shipment' | 'clone-modal' | 'manufacturing' | 'departments' | 'navigation' | 'bill-scanner';
   };
   markers: MarkerItem[];
   stepByStep: string[];
@@ -75,12 +75,13 @@ export function UserGuideView() {
         },
       ],
       stepByStep: [
-        'Use the left sidebar to navigate across the 5 primary operations domains.',
+        'Use the left sidebar to navigate across the 5 primary operations domains (Daily Operations, Stock Movements, Products & Bills, Reports & Downloads, System Administration).',
         'Always verify your active warehouse or project context in the top header before submitting transactions.',
         'Watch for amber badges next to "Stock Movements" indicating requests waiting for your approval or dispatch.',
+        'To bulk-import a bill, invoice, CSV, or Excel sheet, open Stock Movements → New Request and click "Scan Bill / Invoice (Auto-Fill)".',
       ],
       proTips: [
-        'Super Admins can view all projects and warehouses globally.',
+        'Super Admins can view all projects and warehouses globally and configure AI Bill Scanner settings under System Administration.',
         'Warehouse Admins can only view and manage inventory for their assigned warehouse.',
         'Project Admins have isolated views showing only their project-allocated stock.',
       ],
@@ -133,6 +134,8 @@ export function UserGuideView() {
         'New products created by staff enter DRAFT status until approved by a Super Admin.',
       ],
       proTips: [
+        'Every product name must be unique across the catalog — duplicate names are automatically blocked.',
+        'Products can only be deleted when active stock is 0 across all warehouses; categories can only be deleted when they contain no products.',
         'Never change a base unit after stock transactions have occurred; create a new SKU or packaging conversion instead.',
         'Categories can be transferred into project catalogs even before products are assigned to them.',
       ],
@@ -152,23 +155,24 @@ export function UserGuideView() {
       markers: [
         {
           number: 1,
-          label: 'Destination Warehouse Selector',
-          description: 'Select the target physical warehouse receiving the stock (e.g. Vikas Nagar Office).',
+          label: 'Direction Toggle & Destination Warehouse',
+          description: 'Switch between Stock In and Stock Out directly inside the form, and select the target physical warehouse.',
         },
         {
           number: 2,
-          label: 'Product Autocomplete & Category Filter',
-          description: 'Search by SKU or name, or narrow down by Category and Subcategory to quickly find the exact product.',
+          label: 'Scan Bill / Invoice (Auto-Fill)',
+          description: 'Upload a PDF, CSV, Excel, or bill image to automatically extract all items, match catalog products, and pre-fill the form.',
+          tip: 'Works both with OpenRouter AI (configured in Settings) and 100% locally without any API key.',
         },
         {
           number: 3,
-          label: 'Packaging Unit & Conversion Calculator',
-          description: 'Select either the Base Unit (kg) or Packaging Multiples (e.g. Box). The system automatically multiplies the factor and displays the resulting base stock.',
+          label: 'Single-Cell Searchable Product Dropdown',
+          description: 'Click the product cell to select from the list or type to filter. If a Category is selected, it filters to that category; otherwise it shows all products.',
         },
         {
           number: 4,
-          label: 'Supplier / Vendor & Invoice Reference',
-          description: 'Enter the Vendor Name, Purchase Order Number, and Delivery Challan / Invoice number for audit compliance.',
+          label: 'Packaging Unit & Enter-to-Add-Row',
+          description: 'Select Base Unit or Packaging Multiples. Press Enter in the Quantity field to instantly jump to a new line.',
         },
         {
           number: 5,
@@ -178,8 +182,8 @@ export function UserGuideView() {
       ],
       stepByStep: [
         'Go to Stock Movements → New Request or click "Start stock in".',
-        'Select Movement Type: "Stock In (Purchase/Inward)".',
-        'Select your receiving warehouse and add line items with product, packaging unit, and received quantity.',
+        'Choose Stock In or Stock Out at the top of the form and select your warehouse.',
+        'Either click "Scan Bill / Invoice (Auto-Fill)" to import a PDF/Image/CSV/Excel bill, or add lines manually using the searchable product dropdown.',
         'Attach the vendor name, invoice number, and delivery date.',
         'Click "Submit Request". The request status becomes PENDING_APPROVAL until verified by a Super Admin.',
       ],
@@ -383,6 +387,58 @@ export function UserGuideView() {
         'Department issues prevent untracked "shrinkage" by tying every consumed item to a department budget or team.',
       ],
     },
+    {
+      id: 'bill-scanner',
+      title: '8. Smart Bill / Invoice Scanner (AI & Local Auto-Fill)',
+      badge: 'New Feature',
+      roles: ['SUPER_ADMIN', 'STORE_ADMIN', 'PROJECT_ADMIN'],
+      summary: 'Upload PDFs, bill images (PNG/JPG/WEBP), CSVs, or Excel sheets directly inside Stock In / Stock Out to auto-fill dozens of items with Top-5 catalog matching.',
+      directLink: { href: '/requests/new?type=STOCK_IN', label: 'Open Bill Scanner' },
+      screenshot: {
+        title: 'Scan Bill / Invoice (Auto-Fill) Review Modal',
+        url: 'https://labcoims.vercel.app/requests/new?type=STOCK_IN',
+        type: 'bill-scanner',
+      },
+      markers: [
+        {
+          number: 1,
+          label: 'Multi-Format Bill Dropzone',
+          description: 'Upload PDFs (text or scanned), images (PNG, JPG, WEBP), CSV, or Excel (.xlsx/.xls) files. Prices, GST, and totals are automatically ignored.',
+        },
+        {
+          number: 2,
+          label: 'AI / Half AI / Local Mode Indicators',
+          description: 'Shows how the bill was processed: "AI" (OpenRouter Vision + Top-5 AI Selection), "Half AI" (AI extracted lines, local fuzzy match), or "Local" (100% browser OCR/PDF + local fuzzy match).',
+          tip: 'Super Admins can configure an OpenRouter API key under System Administration → Settings.',
+        },
+        {
+          number: 3,
+          label: 'Bill Item & Match Confidence Pill',
+          description: 'Displays the raw item name from the bill, the extracted bill unit, and the match confidence badge (AI Match %, Nearest %, or Unmatched).',
+        },
+        {
+          number: 4,
+          label: 'Top-5 & Full Catalog Searchable Dropdown',
+          description: 'Shows the best matching catalog product pre-selected. Click to pick from Top 5 Nearest Matches or search the entire catalog inside the same dropdown.',
+        },
+        {
+          number: 5,
+          label: 'Editable Qty, Unit & Auto-Fill Button',
+          description: 'Uncheck any unwanted row, adjust quantities or units, and click "Auto-Fill N Item(s)" to populate the Stock In / Stock Out form.',
+        },
+      ],
+      stepByStep: [
+        'Open Stock Movements → New Request (Stock In or Stock Out) and click "Scan Bill / Invoice (Auto-Fill)".',
+        'Upload your PDF, image, CSV, or Excel bill.',
+        'Review the extracted rows: verify the AI / Nearest match badges, adjust any product using the searchable dropdown, and check Qty & Unit.',
+        'Click "Auto-Fill N Item(s)" to transfer all checked lines into the request form, then submit as normal.',
+      ],
+      proTips: [
+        'Scanning a bill only pre-fills your draft form — it never modifies inventory until the request is submitted and approved.',
+        'If OpenRouter AI is disabled or rate-limited, the system automatically falls back to 100% local PDF/OCR parsing and fuzzy matching.',
+        'Use CSV or Excel files when you already have a clean spreadsheet from a vendor for instant 100% accurate line extraction.',
+      ],
+    },
   ], []);
 
   // Filter sections by role and search query
@@ -423,6 +479,18 @@ export function UserGuideView() {
       q: 'How do I transfer categories and products to a new project without starting from scratch?',
       a: 'Go to System Administration → Projects (/admin/projects). You can either select "Seed Custom Catalog" when creating a new project, or click "Transfer Catalog" on an existing project. In the modal, you can select specific categories (and their subcategories) or individual products and transfer them with one click.',
     },
+    {
+      q: 'How does the Scan Bill / Invoice (Auto-Fill) feature work?',
+      a: 'Inside Stock Movements → New Request, click "Scan Bill / Invoice (Auto-Fill)" and upload a PDF, image (PNG/JPG/WEBP), CSV, or Excel file. If OpenRouter AI is configured in System Administration → Settings, AI extracts the items and selects the best match from your Top-5 nearest catalog products. Without an API key, the system runs 100% locally using PDF/OCR extraction and fuzzy matching.',
+    },
+    {
+      q: 'What do the "AI", "Half AI", and "Local" badges mean in the Bill Scanner?',
+      a: '"AI" means both line extraction and Top-5 product selection used OpenRouter AI. "Half AI" means AI extracted the bill lines, but the product selection fell back to local fuzzy matching. "Local" means the entire scan ran locally without an external AI API.',
+    },
+    {
+      q: 'Why does the system prevent me from deleting a product or category?',
+      a: 'To protect ledger integrity, a product can only be deleted when its active stock is 0 across every warehouse, and a category can only be deleted when it has no products assigned to it.',
+    },
   ];
 
   return (
@@ -436,7 +504,7 @@ export function UserGuideView() {
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-500/20 text-blue-300 border border-blue-400/30">
                 Official User Manual
               </span>
-              <span className="text-slate-400 text-xs">• Version 2.4</span>
+              <span className="text-slate-400 text-xs">• Version 2.5</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
               Labco Instruments WMS Software Guide
@@ -1000,58 +1068,50 @@ function renderScreenMockup(
     case 'stock-in':
       return (
         <div className="space-y-3 font-sans text-xs bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
-          <div className="flex items-center justify-between border-b pb-2">
-            <span className="font-bold text-slate-900 text-sm">Step 1: Inbound Vendor Stock In</span>
-            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
-              Requires Super Admin Sign-off
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="relative p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">Destination Warehouse</label>
-              <div className="font-semibold text-slate-800">Vikas Nagar Office (Central Warehouse)</div>
-              <MarkerPin num={1} className="-top-2 -right-2" />
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+            <div className="relative flex items-center gap-1.5">
+              <span className="px-2.5 py-1 rounded-md bg-blue-600 text-white font-bold text-[11px]">Stock In</span>
+              <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-600 font-semibold text-[11px]">Stock Out</span>
+              <span className="ml-2 font-semibold text-slate-700">• Vikas Nagar Office</span>
+              <MarkerPin num={1} className="-top-2 -left-2" />
             </div>
-
-            <div className="relative p-2.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1">
-              <label className="text-[10px] font-bold text-slate-500 uppercase">Vendor &amp; Invoice Reference</label>
-              <div className="font-semibold text-slate-800">Apex Medical Suppliers • Inv #INV-2026-991</div>
-              <MarkerPin num={4} className="-top-2 -right-2" />
+            <div className="relative">
+              <button className="px-3 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-[11px]">
+                ✨ Scan Bill / Invoice (Auto-Fill)
+              </button>
+              <MarkerPin num={2} className="-top-2 -right-2" />
             </div>
           </div>
 
-          {/* Line item box */}
+          {/* Line item row */}
           <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/40 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-800">Line #1: Select Product &amp; Unit Conversion</span>
-              <span className="text-[10px] text-blue-700 font-semibold">1,000 kg calculated base stock</span>
+              <span className="text-[11px] font-bold text-slate-800">Line #1: Single-Cell Searchable Product &amp; Unit</span>
+              <span className="text-[10px] text-blue-700 font-semibold">Press Enter in Qty to add next row</span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
+              <div className="relative col-span-2">
+                <div className="w-full px-2.5 py-1.5 rounded bg-white border border-blue-400 text-[11px] font-medium flex items-center justify-between">
+                  <span className="truncate">(X-Ray) Gauze Swab 10x10 cm, 12 Ply (T-13)</span>
+                  <span className="text-slate-400">▾</span>
+                </div>
+                <MarkerPin num={3} className="-top-2 -left-2" />
+              </div>
               <div className="relative col-span-2">
                 <input
                   type="text"
                   readOnly
-                  value="Cotton 200gsm (Labco) — In Stock: 1,400 kg"
-                  className="w-full px-2.5 py-1.5 rounded bg-white border border-slate-300 text-[11px] font-medium"
-                />
-                <MarkerPin num={2} className="-top-2 -left-2" />
-              </div>
-              <div className="relative">
-                <input
-                  type="text"
-                  readOnly
-                  value="20 Rolls (= 1,000 kg)"
+                  value="200 • Piece (Base)  [↵ Add Row]"
                   className="w-full px-2.5 py-1.5 rounded bg-white border border-slate-300 text-[11px] font-bold text-blue-700"
                 />
-                <MarkerPin num={3} className="-top-2 -right-2" />
+                <MarkerPin num={4} className="-top-2 -right-2" />
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-between pt-2">
-            <span className="text-[11px] text-slate-500">Total lines: 1 item • 1,000 kg</span>
+            <span className="text-[11px] text-slate-500">Total lines: 1 item • Apex Medical Suppliers</span>
             <div className="relative">
               <button className="px-4 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs shadow-xs">
                 Submit Request for Super Admin Approval
@@ -1270,6 +1330,79 @@ function renderScreenMockup(
                 Record Department Unused Return
               </button>
               <MarkerPin num={4} className="-top-2 -right-2" />
+            </div>
+          </div>
+        </div>
+      );
+
+    case 'bill-scanner':
+      return (
+        <div className="space-y-3 font-sans text-xs bg-white p-4 rounded-xl border border-slate-200 shadow-2xs">
+          {/* Dropzone */}
+          <div className="relative rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-3 text-center">
+            <div className="font-semibold text-slate-800">Click to upload PDF, CSV, Excel, or Bill Image (PNG, JPG, WEBP)</div>
+            <div className="text-[10px] text-slate-500">Supports multi-item bills (20+ products). Prices and taxes are ignored automatically.</div>
+            <MarkerPin num={1} className="-top-2 -right-2" />
+          </div>
+
+          {/* Provider Status Bar */}
+          <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">AI</span>
+              <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-semibold text-[10px]">Top-5 AI Selection</span>
+              <span className="text-slate-700 font-medium text-[11px]">INV-2026-8841</span>
+            </div>
+            <span className="text-[11px] text-slate-500">2 of 2 item(s) ready to fill</span>
+            <MarkerPin num={2} className="-top-2 -left-2" />
+          </div>
+
+          {/* Review Table */}
+          <div className="rounded-lg border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed text-left text-[11px]">
+              <thead className="bg-slate-100 text-[10px] font-bold uppercase text-slate-600">
+                <tr>
+                  <th className="w-10 px-2 py-1.5 text-center">Use</th>
+                  <th className="px-2.5 py-1.5">Bill Item</th>
+                  <th className="px-2.5 py-1.5">Matched Catalog Product</th>
+                  <th className="w-16 px-2 py-1.5">Qty</th>
+                  <th className="w-24 px-2 py-1.5">Unit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="px-2 py-2 text-center">☑</td>
+                  <td className="px-2.5 py-2 relative">
+                    <div className="font-semibold text-slate-900">XRay Gauze Swab 10x10 12P T13</div>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px]">AI Match 96%</span>
+                      <span className="px-1 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[9px]">AI</span>
+                    </div>
+                    <MarkerPin num={3} className="-top-1 -left-1" />
+                  </td>
+                  <td className="px-2.5 py-2 relative">
+                    <div className="px-2 py-1 rounded border border-slate-300 bg-white truncate font-medium text-slate-800">
+                      (X-Ray) Gauze Swab 10x10 cm, 12 Ply (T-13) ▾
+                    </div>
+                    <MarkerPin num={4} className="-top-1 -right-1" />
+                  </td>
+                  <td className="px-2 py-2">
+                    <div className="px-2 py-1 rounded border border-slate-300 bg-white text-center font-semibold">200</div>
+                  </td>
+                  <td className="px-2 py-2">
+                    <div className="px-2 py-1 rounded border border-slate-300 bg-white truncate">Piece ▾</div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between pt-1">
+            <span className="text-[11px] text-slate-500">☑ Replace existing draft lines on form</span>
+            <div className="relative">
+              <button className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-bold text-xs shadow-xs">
+                Auto-Fill 2 Item(s)
+              </button>
+              <MarkerPin num={5} className="-top-2 -right-2" />
             </div>
           </div>
         </div>

@@ -233,24 +233,38 @@ export async function runBrowserOcrFallback(
   try {
     for (let i = 0; i < images.length; i++) {
       onStatus?.(`Running local OCR on page ${i + 1} of ${images.length}...`);
-      const res = await worker.recognize(images[i]);
+      const res = await worker.recognize(images[i], {}, { text: true, blocks: true });
       if (res?.data?.text) {
         textParts.push(res.data.text);
       }
-      const words = (res?.data as any)?.words;
-      if (Array.isArray(words)) {
-        for (const w of words) {
-          const text = typeof w.text === 'string' ? w.text.trim() : '';
-          if (!text || !w.bbox) continue;
-          tokens.push({
-            text,
-            x: Number(w.bbox.x0) || 0,
-            y: Number(w.bbox.y0) || 0,
-            width: (Number(w.bbox.x1) || 0) - (Number(w.bbox.x0) || 0),
-            height: (Number(w.bbox.y1) || 0) - (Number(w.bbox.y0) || 0),
-            page: i + 1,
-          });
+      const extractedWords: Array<{ text?: string; bbox?: { x0: number; y0: number; x1: number; y1: number } }> = [];
+      const blocks = res?.data?.blocks;
+      if (Array.isArray(blocks)) {
+        for (const block of blocks) {
+          for (const para of block.paragraphs || []) {
+            for (const line of para.lines || []) {
+              for (const w of line.words || []) {
+                extractedWords.push(w);
+              }
+            }
+          }
         }
+      }
+      const legacyWords = (res?.data as any)?.words;
+      if (extractedWords.length === 0 && Array.isArray(legacyWords)) {
+        extractedWords.push(...legacyWords);
+      }
+      for (const w of extractedWords) {
+        const text = typeof w.text === 'string' ? w.text.trim() : '';
+        if (!text || !w.bbox) continue;
+        tokens.push({
+          text,
+          x: Number(w.bbox.x0) || 0,
+          y: Number(w.bbox.y0) || 0,
+          width: (Number(w.bbox.x1) || 0) - (Number(w.bbox.x0) || 0),
+          height: (Number(w.bbox.y1) || 0) - (Number(w.bbox.y0) || 0),
+          page: i + 1,
+        });
       }
     }
   } finally {

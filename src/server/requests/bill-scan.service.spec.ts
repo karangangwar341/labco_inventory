@@ -274,4 +274,50 @@ describe('Bill Scanning, OpenRouter Settings & Top-5 Catalog Matching', () => {
     expect(parsed[1].quantity).toBe(75);
     expect(parsed[1].unit).toBe('Piece');
   });
+
+  it('extracts qty before integer price columns and handles centered coordinate headers', () => {
+    const plain = tableParser.parsePlainTextLines(
+      '1. Gauze Swab 10x10 12Ply T13 200 Nos. 15 3000',
+    );
+    expect(plain).toHaveLength(1);
+    expect(plain[0].rawName).toBe('Gauze Swab 10x10 12Ply T13');
+    expect(plain[0].quantity).toBe(200);
+    expect(plain[0].unit).toBe('Nos');
+
+    // Centered "Particulars" at x=220 while row text starts at x=80
+    const coord = tableParser.parseFromTokensOrText({
+      tokens: [
+        { text: 'Sr.', x: 20, y: 10, width: 20, height: 12, page: 1 },
+        { text: 'Particulars', x: 220, y: 10, width: 70, height: 12, page: 1 },
+        { text: 'Qty', x: 400, y: 10, width: 30, height: 12, page: 1 },
+        { text: 'Unit', x: 470, y: 10, width: 30, height: 12, page: 1 },
+        { text: 'Amount', x: 560, y: 10, width: 50, height: 12, page: 1 },
+        { text: '1', x: 20, y: 40, width: 10, height: 12, page: 1 },
+        { text: 'Borosilicate', x: 80, y: 40, width: 70, height: 12, page: 1 },
+        { text: 'Beaker', x: 155, y: 40, width: 45, height: 12, page: 1 },
+        { text: '250ml', x: 205, y: 40, width: 40, height: 12, page: 1 },
+        { text: '24', x: 402, y: 40, width: 20, height: 12, page: 1 },
+        { text: 'Pcs', x: 472, y: 40, width: 25, height: 12, page: 1 },
+        { text: '1200', x: 565, y: 40, width: 35, height: 12, page: 1 },
+      ],
+    });
+    expect(coord.items).toHaveLength(1);
+    expect(coord.items[0].rawName).toBe('Borosilicate Beaker 250ml');
+    expect(coord.items[0].quantity).toBe(24);
+    expect(coord.items[0].unit).toBe('Pcs');
+  });
+
+  it('penalizes conflicting T-codes and dimensions so T-13 beats T-17', () => {
+    const scoreT13 = catalogMatcher.computeSimilarity(
+      'XRay Gauze Swab 10 x 10 12P T13',
+      null,
+      '(X-Ray) Gauze Swab 10x10 cm, 12 Ply (T-13)',
+    );
+    const scoreT17 = catalogMatcher.computeSimilarity(
+      'XRay Gauze Swab 10 x 10 12P T13',
+      null,
+      '(X-Ray) Gauze Swab 10x10 cm, 12 Ply (T-17)',
+    );
+    expect(scoreT13).toBeGreaterThan(scoreT17);
+  });
 });
