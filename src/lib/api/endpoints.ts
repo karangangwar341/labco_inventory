@@ -75,6 +75,7 @@ export const endpoints = {
     cancel: (id: string) => `/stock-requests/${id}/cancel`,
     approve: (id: string) => `/stock-requests/${id}/approve`,
     reject: (id: string) => `/stock-requests/${id}/reject`,
+    scanBill: () => "/stock-requests/scan-bill",
   },
 
   shipments: {
@@ -332,5 +333,10 @@ export const endpoints = {
     },
     staffWorkLogs: (staffId: string) => `/project-staff/${staffId}/work-logs`,
     createWorkLog: (staffId: string) => `/project-staff/${staffId}/work-logs`,
+  },
+
+  admin: {
+    aiSettings: () => "/admin/ai-settings",
+    testAiSettings: () => "/admin/ai-settings/test",
   },
 };

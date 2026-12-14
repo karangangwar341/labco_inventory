@@ -23,6 +23,11 @@ import { UsersService } from './users/users.service';
 import { ProjectsService } from './organization/projects.service';
 import { WarehousesService } from './organization/warehouses.service';
 import { StaffService } from './staff/staff.service';
+import { AiSettingsService } from './requests/ai-settings.service';
+import { BillTableParserService } from './requests/bill-table-parser.service';
+import { CatalogMatcherService } from './requests/catalog-matcher.service';
+import { OpenRouterBillExtractorService } from './requests/openrouter-bill-extractor.service';
+import { BillScanService } from './requests/bill-scan.service';
 
 import { validateEnvironment } from './config/env.validation';
 
@@ -52,6 +57,11 @@ class AppContainer {
   private _projectsService?: ProjectsService;
   private _warehousesService?: WarehousesService;
   private _staffService?: StaffService;
+  private _aiSettingsService?: AiSettingsService;
+  private _billTableParserService?: BillTableParserService;
+  private _catalogMatcherService?: CatalogMatcherService;
+  private _openRouterBillExtractorService?: OpenRouterBillExtractorService;
+  private _billScanService?: BillScanService;
 
   constructor() {
     if (
@@ -63,7 +73,13 @@ class AppContainer {
   }
 
   get prisma(): PrismaService {
-    return (this._prisma ??= new PrismaService());
+    if (!this._prisma) {
+      this._prisma =
+        process.env.NODE_ENV === 'production'
+          ? new PrismaService()
+          : (global.__prismaService ??= new PrismaService());
+    }
+    return this._prisma;
   }
 
   get configService(): ConfigService {
@@ -192,11 +208,42 @@ class AppContainer {
   get staffService(): StaffService {
     return (this._staffService ??= new StaffService(this.prisma));
   }
+
+  get aiSettingsService(): AiSettingsService {
+    return (this._aiSettingsService ??= new AiSettingsService(this.prisma));
+  }
+
+  get billTableParserService(): BillTableParserService {
+    return (this._billTableParserService ??= new BillTableParserService());
+  }
+
+  get catalogMatcherService(): CatalogMatcherService {
+    return (this._catalogMatcherService ??= new CatalogMatcherService(this.prisma));
+  }
+
+  get openRouterBillExtractorService(): OpenRouterBillExtractorService {
+    return (this._openRouterBillExtractorService ??= new OpenRouterBillExtractorService());
+  }
+
+  get billScanService(): BillScanService {
+    return (this._billScanService ??= new BillScanService(
+      this.aiSettingsService,
+      this.openRouterBillExtractorService,
+      this.billTableParserService,
+      this.catalogMatcherService,
+    ));
+  }
 }
 
 declare global {
   // eslint-disable-next-line no-var
   var __appContainer: AppContainer | undefined;
+  // eslint-disable-next-line no-var
+  var __prismaService: PrismaService | undefined;
 }
 
-export const container = global.__appContainer || (global.__appContainer = new AppContainer());
+// In development, create a fresh container on HMR reloads so service edits take effect immediately.
+export const container =
+  process.env.NODE_ENV === 'production'
+    ? (global.__appContainer ??= new AppContainer())
+    : new AppContainer();

@@ -100,7 +100,12 @@ export function CatalogProductForm({
   const canManage = role === 'SUPER_ADMIN' || role === 'PROJECT_ADMIN';
 
   // Core Form State
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => {
+    if (!productId && typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('name') || '';
+    }
+    return '';
+  });
   const [kind, setKind] = useState<CreateProductDto['kind']>(initialKind);
   const [isManufactured, setIsManufactured] = useState<boolean>(() => {
     return initialKind === 'MANUFACTURED_PRODUCT';

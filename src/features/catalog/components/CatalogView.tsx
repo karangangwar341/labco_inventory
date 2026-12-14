@@ -82,6 +82,15 @@ export function CatalogView() {
   const [deletingProduct, setDeletingProduct] = useState<CatalogProduct | null>(null);
   const [deleteProductError, setDeleteProductError] = useState<string | null>(null);
 
+  // Product Approve / Reject review modal state
+  const [reviewingTarget, setReviewingTarget] = useState<{
+    product: CatalogProduct;
+    versionId?: string;
+    decision: 'APPROVE' | 'REJECT';
+  } | null>(null);
+  const [reviewReason, setReviewReason] = useState('');
+  const [reviewReasonError, setReviewReasonError] = useState<string | null>(null);
+
   // Taxonomy view filter and layout controls
   const [taxonomySearch, setTaxonomySearch] = useState('');
   const [taxonomyFilter, setTaxonomyFilter] = useState<'ALL' | 'WITH_PRODUCTS' | 'WITH_SUBS'>('ALL');
@@ -137,7 +146,7 @@ export function CatalogView() {
   const { data: rawBalances = [] } = useQuery({
     queryKey: queryKeys.inventory.balances(user?.id || user?.role),
     queryFn: () => inventoryService.getBalances(),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 30 * 1000,
   });
 
   const stockByProductId = useMemo(() => {
@@ -499,14 +508,16 @@ export function CatalogView() {
     onSuccess: async () => {
       await invalidation.afterCatalogMutation(queryClient);
       setSelectedProductId(null);
+      setReviewingTarget(null);
+      setReviewReason('');
+      setReviewReasonError(null);
     },
   });
 
   const handleReview = (product: CatalogProduct, decision: 'APPROVE' | 'REJECT', versionId?: string) => {
-    if (decision === 'APPROVE' && !window.confirm(`Approve ${versionId ? 'this product change' : 'this new product'}?`)) return;
-    const reason = decision === 'REJECT' ? window.prompt('Why is this product being rejected?') : undefined;
-    if (decision === 'REJECT' && !reason?.trim()) return;
-    review.mutate({ product, versionId, decision, reason: reason?.trim() });
+    setReviewReason('');
+    setReviewReasonError(null);
+    setReviewingTarget({ product, versionId, decision });
   };
 
   const canEdit = (product: CatalogProduct) =>
@@ -2354,6 +2365,80 @@ export function CatalogView() {
               </div>
             );
           })()}
+        </Modal>
+      )}
+
+      {/* Product Approve / Reject Confirmation Modal */}
+      {reviewingTarget && (
+        <Modal
+          isOpen={Boolean(reviewingTarget)}
+          onClose={() => {
+            setReviewingTarget(null);
+            setReviewReason('');
+            setReviewReasonError(null);
+          }}
+          title={
+            reviewingTarget.decision === 'APPROVE'
+              ? `Approve ${reviewingTarget.versionId ? 'Product Change' : 'New Product'}`
+              : `Reject ${reviewingTarget.versionId ? 'Product Change' : 'New Product'}`
+          }
+          maxWidth="md"
+        >
+          <div className="space-y-4 pt-2">
+            <p className="text-xs text-slate-600">
+              {reviewingTarget.decision === 'APPROVE'
+                ? `Confirm approval for "${reviewingTarget.product.name}"?`
+                : `Provide a reason for rejecting "${reviewingTarget.product.name}".`}
+            </p>
+            {reviewingTarget.decision === 'REJECT' && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">Rejection Reason</label>
+                <textarea
+                  rows={3}
+                  value={reviewReason}
+                  onChange={(e) => {
+                    setReviewReason(e.target.value);
+                    setReviewReasonError(null);
+                  }}
+                  placeholder="Enter reason for rejection..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+                />
+                {reviewReasonError && <p className="text-xs text-rose-600">{reviewReasonError}</p>}
+              </div>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setReviewingTarget(null);
+                  setReviewReason('');
+                  setReviewReasonError(null);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant={reviewingTarget.decision === 'APPROVE' ? 'primary' : 'danger'}
+                size="sm"
+                isLoading={review.isPending}
+                onClick={() => {
+                  if (reviewingTarget.decision === 'REJECT' && !reviewReason.trim()) {
+                    setReviewReasonError('Rejection reason is required.');
+                    return;
+                  }
+                  review.mutate({
+                    product: reviewingTarget.product,
+                    versionId: reviewingTarget.versionId,
+                    decision: reviewingTarget.decision,
+                    reason: reviewingTarget.decision === 'REJECT' ? reviewReason.trim() : undefined,
+                  });
+                }}
+              >
+                {reviewingTarget.decision === 'APPROVE' ? 'Confirm Approval' : 'Confirm Rejection'}
+              </Button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

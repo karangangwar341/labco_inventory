@@ -10,7 +10,7 @@ export const invalidation = {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.requests.all }),
       queryClient.invalidateQueries({ queryKey: queryKeys.approvals.all }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.summary() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
     ]);
   },
 
@@ -36,6 +36,8 @@ export const invalidation = {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.catalog.all }),
       queryClient.invalidateQueries({ queryKey: queryKeys.session.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.approvals.all }),
     ]);
   },
 
@@ -67,7 +69,11 @@ export const invalidation = {
    * Invalidate departments and issues.
    */
   afterDepartmentMutation: async (queryClient: QueryClient) => {
-    await queryClient.invalidateQueries({ queryKey: queryKeys.departments.all });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.departments.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.approvals.all }),
+    ]);
   },
 
   /**

@@ -9,7 +9,6 @@ export type NavIconName =
   | 'catalog'
   | 'manufacturing'
   | 'departments'
-  | 'imports'
   | 'reports'
   | 'users'
   | 'settings'
@@ -63,6 +62,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
     subItems: [
       { href: '/requests', label: 'All Requests & Transfers', exact: true },
       { href: '/requests/new', label: 'New Transfer Request', roles: ['SUPER_ADMIN', 'STORE_ADMIN'] },
+      { href: '/requests/new', label: 'New Restock Request', roles: ['PROJECT_ADMIN'] },
       { href: '/departments?tab=ISSUES', label: 'Issue to Departments', roles: ['PROJECT_ADMIN'] },
       { href: '/approvals', label: 'Pending Approvals', roles: ['SUPER_ADMIN'] },
     ],
@@ -93,14 +93,13 @@ export const MAIN_DOMAINS: MainDomain[] = [
   },
   {
     id: 'catalog',
-    label: 'Products & Bills',
+    label: 'Product Catalog',
     defaultHref: '/catalog',
     iconName: 'catalog',
     roles: ['SUPER_ADMIN', 'STORE_ADMIN', 'PROJECT_ADMIN'],
-    matchPaths: ['/catalog', '/imports'],
+    matchPaths: ['/catalog'],
     subItems: [
       { href: '/catalog', label: 'Product Catalog' },
-      { href: '/imports', label: 'Scan Invoices & Bills' },
     ],
   },
   {

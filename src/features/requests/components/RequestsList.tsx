@@ -514,6 +514,11 @@ export function RequestsList() {
                 </Button>
               </Link>
             )}
+            <Link href="/requests/new?scan=1" className="flex-1 sm:flex-none">
+              <Button variant="secondary" className="w-full sm:w-auto shadow-xs gap-1.5 font-medium text-xs">
+                <span>Scan Bill / Invoice</span>
+              </Button>
+            </Link>
             <Link href="/requests/new" className="flex-1 sm:flex-none">
               <Button variant="primary" className="w-full sm:w-auto shadow-xs gap-1.5 font-medium text-xs">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

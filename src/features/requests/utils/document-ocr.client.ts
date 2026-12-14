@@ -1,0 +1,264 @@
+'use client';
+
+export interface ClientCoordinateToken {
+  text: string;
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  page?: number;
+}
+
+export interface PreparedDocumentPayload {
+  kind: 'image' | 'text-pdf' | 'scanned-pdf' | 'tabular';
+  images?: string[];
+  extractedText?: string;
+  tokens?: ClientCoordinateToken[];
+  structuredItems?: Array<{
+    rawName: string;
+    categoryHint?: string | null;
+    quantity: number;
+    unit?: string | null;
+  }>;
+}
+
+const MAX_PAGES = 5;
+const MAX_IMAGE_DIMENSION = 1600;
+
+function readFileAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressImageDataUrl(dataUrl: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(img.width, img.height));
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(dataUrl);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+export async function prepareDocumentForScan(
+  file: File,
+  onStatus?: (message: string) => void,
+): Promise<PreparedDocumentPayload> {
+  const mime = (file.type || '').toLowerCase();
+  const name = file.name.toLowerCase();
+  const isPdf = mime === 'application/pdf' || name.endsWith('.pdf');
+  const isTabular =
+    mime.includes('csv') ||
+    mime.includes('spreadsheet') ||
+    mime.includes('excel') ||
+    name.endsWith('.csv') ||
+    name.endsWith('.xlsx') ||
+    name.endsWith('.xls');
+  const isImage =
+    mime.startsWith('image/') ||
+    name.endsWith('.png') ||
+    name.endsWith('.jpg') ||
+    name.endsWith('.jpeg') ||
+    name.endsWith('.webp');
+
+  if (!isPdf && !isImage && !isTabular) {
+    throw new Error('Unsupported file format. Upload a PDF, CSV, Excel, or image (PNG, JPG, WEBP) bill.');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('File is too large (max 15 MB).');
+  }
+
+  if (isTabular) {
+    onStatus?.('Parsing CSV / Excel spreadsheet...');
+    const XLSX = await import('xlsx');
+    const arrayBuffer = await file.arrayBuffer();
+    const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+    const firstSheetName = workbook.SheetNames[0];
+    if (!firstSheetName || !workbook.Sheets[firstSheetName]) {
+      throw new Error('The uploaded spreadsheet has no sheets.');
+    }
+    const sheet = workbook.Sheets[firstSheetName];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+    const pickField = (row: Record<string, unknown>, keys: string[]): string => {
+      for (const [k, v] of Object.entries(row)) {
+        const norm = k.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (keys.some((target) => norm === target || norm.includes(target))) {
+          const str = String(v ?? '').trim();
+          if (str) return str;
+        }
+      }
+      return '';
+    };
+
+    const structuredItems: NonNullable<PreparedDocumentPayload['structuredItems']> = [];
+    for (const row of rows) {
+      const rawName = pickField(row, ['productname', 'product', 'itemname', 'item', 'description', 'particulars', 'material', 'name']);
+      const qtyRaw = pickField(row, ['quantity', 'qty', 'count', 'nos', 'amountqty']);
+      const quantity = Number(qtyRaw.replace(/,/g, ''));
+      if (!rawName || !Number.isFinite(quantity) || quantity <= 0) continue;
+      const categoryHint = pickField(row, ['category', 'subcategory', 'brand', 'group']) || null;
+      const unit = pickField(row, ['unit', 'uom', 'unitname', 'pack']) || null;
+      structuredItems.push({ rawName, categoryHint, quantity, unit });
+    }
+
+    if (structuredItems.length > 0) {
+      return { kind: 'tabular', structuredItems };
+    }
+
+    const fallbackCsv = XLSX.utils.sheet_to_csv(sheet);
+    return { kind: 'tabular', extractedText: fallbackCsv };
+  }
+
+  if (isImage) {
+    onStatus?.('Preparing image for scanning...');
+    const rawDataUrl = await readFileAsDataUrl(file);
+    const compressed = await compressImageDataUrl(rawDataUrl);
+    return { kind: 'image', images: [compressed] };
+  }
+
+  // PDF handling via pdfjs-dist in browser
+  onStatus?.('Reading PDF document...');
+  const pdfjsLib = await import('pdfjs-dist');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+    'pdfjs-dist/build/pdf.worker.min.mjs',
+    import.meta.url,
+  ).toString();
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pageCount = Math.min(pdf.numPages, MAX_PAGES);
+
+  const tokens: ClientCoordinateToken[] = [];
+  const textLines: string[] = [];
+
+  for (let p = 1; p <= pageCount; p++) {
+    onStatus?.(`Extracting PDF page ${p} of ${pageCount}...`);
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 1 });
+    const textContent = await page.getTextContent();
+
+    for (const item of textContent.items as any[]) {
+      const str = typeof item.str === 'string' ? item.str.trim() : '';
+      if (!str) continue;
+      const tx = item.transform;
+      const x = Array.isArray(tx) ? Number(tx[4]) || 0 : 0;
+      const yFromBottom = Array.isArray(tx) ? Number(tx[5]) || 0 : 0;
+      const y = viewport.height - yFromBottom;
+      tokens.push({
+        text: str,
+        x,
+        y,
+        width: Number(item.width) || undefined,
+        height: Number(item.height) || undefined,
+        page: p,
+      });
+      textLines.push(str);
+    }
+  }
+
+  const combinedText = textLines.join(' ').trim();
+  if (combinedText.length >= 25) {
+    // Group tokens by Y into readable lines for OpenRouter text extraction
+    const byPageAndY = new Map<string, ClientCoordinateToken[]>();
+    for (const t of tokens) {
+      const rowKey = `${t.page}:${Math.round(t.y / 6) * 6}`;
+      const list = byPageAndY.get(rowKey) || [];
+      list.push(t);
+      byPageAndY.set(rowKey, list);
+    }
+    const formattedText = [...byPageAndY.values()]
+      .map((row) =>
+        row
+          .slice()
+          .sort((a, b) => a.x - b.x)
+          .map((t) => t.text)
+          .join(' '),
+      )
+      .join('\n');
+
+    return {
+      kind: 'text-pdf',
+      extractedText: formattedText,
+      tokens,
+    };
+  }
+
+  // Scanned/image-only PDF: render pages to PNGs for Vision AI or OCR
+  const images: string[] = [];
+  for (let p = 1; p <= pageCount; p++) {
+    onStatus?.(`Rendering scanned PDF page ${p} of ${pageCount}...`);
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 1.5 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
+    images.push(canvas.toDataURL('image/jpeg', 0.85));
+  }
+
+  return { kind: 'scanned-pdf', images };
+}
+
+export async function runBrowserOcrFallback(
+  images: string[],
+  onStatus?: (message: string) => void,
+): Promise<{ rawText: string; tokens: ClientCoordinateToken[] }> {
+  onStatus?.('Initializing local browser OCR engine...');
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('eng');
+
+  const tokens: ClientCoordinateToken[] = [];
+  const textParts: string[] = [];
+
+  try {
+    for (let i = 0; i < images.length; i++) {
+      onStatus?.(`Running local OCR on page ${i + 1} of ${images.length}...`);
+      const res = await worker.recognize(images[i]);
+      if (res?.data?.text) {
+        textParts.push(res.data.text);
+      }
+      const words = (res?.data as any)?.words;
+      if (Array.isArray(words)) {
+        for (const w of words) {
+          const text = typeof w.text === 'string' ? w.text.trim() : '';
+          if (!text || !w.bbox) continue;
+          tokens.push({
+            text,
+            x: Number(w.bbox.x0) || 0,
+            y: Number(w.bbox.y0) || 0,
+            width: (Number(w.bbox.x1) || 0) - (Number(w.bbox.x0) || 0),
+            height: (Number(w.bbox.y1) || 0) - (Number(w.bbox.y0) || 0),
+            page: i + 1,
+          });
+        }
+      }
+    }
+  } finally {
+    await worker.terminate();
+  }
+
+  return {
+    rawText: textParts.join('\n'),
+    tokens,
+  };
+}

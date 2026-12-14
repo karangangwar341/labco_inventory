@@ -560,6 +560,14 @@ export class BackupsService {
       this.prisma.systemSetting.findMany(),
     ]);
 
+    const sanitizedSystemSettings = systemSettings.map((setting) => {
+      if (setting.key === 'ai_openrouter_settings' && setting.valueJson && typeof setting.valueJson === 'object') {
+        const { apiKeyEncrypted: _redacted, ...rest } = setting.valueJson as Record<string, unknown>;
+        return { ...setting, valueJson: rest };
+      }
+      return setting;
+    });
+
     const now = new Date();
     const dateStr = now.toISOString().slice(0, 10);
     const dump = {
@@ -608,7 +616,7 @@ export class BackupsService {
         departmentIssues: issues,
         departmentReturns: returns,
         projectStaffMembers: staff,
-        systemSettings,
+        systemSettings: sanitizedSystemSettings,
       },
     };
 

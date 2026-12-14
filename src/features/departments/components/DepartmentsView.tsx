@@ -456,8 +456,19 @@ export function DepartmentsView() {
     }
   };
 
-  const handleDeleteIndentGroup = async (indentNumber: string, departmentId: string) => {
-    if (!window.confirm(`Are you sure you want to remove Indent Form "${indentNumber}" and all its lines from the draft?`)) return;
+  const [confirmDeleteIndent, setConfirmDeleteIndent] = useState<{ indentNumber: string; departmentId: string } | null>(null);
+  const [rejectDeptTarget, setRejectDeptTarget] = useState<{ id: string; name: string } | null>(null);
+  const [rejectDeptReason, setRejectDeptReason] = useState('');
+  const [rejectDeptError, setRejectDeptError] = useState<string | null>(null);
+
+  const handleDeleteIndentGroup = (indentNumber: string, departmentId: string) => {
+    setConfirmDeleteIndent({ indentNumber, departmentId });
+  };
+
+  const executeDeleteIndentGroup = async () => {
+    if (!confirmDeleteIndent) return;
+    const { indentNumber, departmentId } = confirmDeleteIndent;
+    setConfirmDeleteIndent(null);
     setErrorMsg(null);
     const draft = issueDraftQuery.data;
     if (!draft) return;
@@ -824,8 +835,9 @@ export function DepartmentsView() {
                       size="sm"
                       disabled={approveDepartment.isPending || rejectDepartment.isPending}
                       onClick={() => {
-                        const reason = window.prompt(`Why should ${d.name} be rejected?`);
-                        if (reason?.trim()) rejectDepartment.mutate({ id: d.id, reason: reason.trim() });
+                        setRejectDeptReason('');
+                        setRejectDeptError(null);
+                        setRejectDeptTarget({ id: d.id, name: d.name });
                       }}
                     >
                       Reject
@@ -1649,6 +1661,88 @@ export function DepartmentsView() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Confirm Remove Draft Indent Modal */}
+      <Modal
+        isOpen={Boolean(confirmDeleteIndent)}
+        onClose={() => setConfirmDeleteIndent(null)}
+        title="Remove Draft Indent Form"
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-2 text-xs text-slate-600">
+          <p>
+            Are you sure you want to remove Indent Form <strong>{confirmDeleteIndent?.indentNumber}</strong> and all its lines from the draft?
+          </p>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button variant="secondary" size="sm" onClick={() => setConfirmDeleteIndent(null)}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => void executeDeleteIndentGroup()}>
+              Remove Indent
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Reject Department Modal */}
+      <Modal
+        isOpen={Boolean(rejectDeptTarget)}
+        onClose={() => {
+          setRejectDeptTarget(null);
+          setRejectDeptReason('');
+          setRejectDeptError(null);
+        }}
+        title={`Reject Department "${rejectDeptTarget?.name || ''}"`}
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-2 text-xs">
+          <p className="text-slate-600">Provide a reason for rejecting this department registration.</p>
+          <div className="space-y-1.5">
+            <textarea
+              rows={3}
+              value={rejectDeptReason}
+              onChange={(e) => {
+                setRejectDeptReason(e.target.value);
+                setRejectDeptError(null);
+              }}
+              placeholder="Enter rejection reason..."
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:border-blue-500 focus:outline-none"
+            />
+            {rejectDeptError && <p className="text-rose-600">{rejectDeptError}</p>}
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setRejectDeptTarget(null);
+                setRejectDeptReason('');
+                setRejectDeptError(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={rejectDepartment.isPending}
+              onClick={() => {
+                if (!rejectDeptTarget) return;
+                if (!rejectDeptReason.trim()) {
+                  setRejectDeptError('Rejection reason is required.');
+                  return;
+                }
+                rejectDepartment.mutate({ id: rejectDeptTarget.id, reason: rejectDeptReason.trim() });
+                setRejectDeptTarget(null);
+                setRejectDeptReason('');
+                setRejectDeptError(null);
+              }}
+            >
+              Confirm Rejection
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

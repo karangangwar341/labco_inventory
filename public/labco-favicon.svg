@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="labcoBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0284c7" />
+      <stop offset="55%" stop-color="#0066a6" />
+      <stop offset="100%" stop-color="#004a87" />
+    </linearGradient>
+    <mask id="stripedSphereMask">
+      <rect width="256" height="256" fill="#000" />
+      <!-- Outer circle -->
+      <circle cx="128" cy="128" r="112" fill="#fff" />
+      <!-- Horizontal white/transparent gaps (10 gaps -> 11 crisp bars) -->
+      <rect x="0" y="34" width="256" height="9" fill="#000" />
+      <rect x="0" y="54" width="256" height="9" fill="#000" />
+      <rect x="0" y="74" width="256" height="9" fill="#000" />
+      <rect x="0" y="94" width="256" height="9" fill="#000" />
+      <rect x="0" y="114" width="256" height="9" fill="#000" />
+      <rect x="0" y="134" width="256" height="9" fill="#000" />
+      <rect x="0" y="154" width="256" height="9" fill="#000" />
+      <rect x="0" y="174" width="256" height="9" fill="#000" />
+      <rect x="0" y="194" width="256" height="9" fill="#000" />
+      <rect x="0" y="214" width="256" height="9" fill="#000" />
+      <!-- Subtle inner crescent notch on the right side matching the LABCO O -->
+      <path d="M 162 42 C 192 64, 206 94, 206 128 C 206 162, 192 192, 162 214 C 180 190, 188 160, 188 128 C 188 96, 180 66, 162 42 Z" fill="#000" />
+    </mask>
+  </defs>
+  <rect width="256" height="256" fill="url(#labcoBlue)" mask="url(#stripedSphereMask)" />
+</svg>

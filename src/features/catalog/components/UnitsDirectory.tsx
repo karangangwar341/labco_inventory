@@ -179,7 +179,7 @@ export function UnitsDirectory() {
       {/* Main Header & Controls */}
       <Card className="border-slate-200">
         <CardHeader className="pb-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:m-3">
             <div>
               <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <span>📏 Standard Measurement Units Directory</span>
@@ -200,7 +200,7 @@ export function UnitsDirectory() {
                   setFormError(null);
                   setShowAddModal(true);
                 }}
-                className="shrink-0 min-h-[38px] flex items-center gap-1.5 shadow-sm"
+                className="shrink-0 min-h-[38px] flex items-center gap-1.5 shadow-sm right-0"
               >
                 <span>➕ Add Standard Unit</span>
               </Button>
@@ -210,7 +210,7 @@ export function UnitsDirectory() {
 
         <CardContent className="space-y-4 pt-1">
           {/* Search & Category Filter Chips */}
-          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between md:m-3">
             <div className="w-full md:max-w-xs">
               <Input
                 placeholder="Search unit by name or description..."
@@ -233,17 +233,15 @@ export function UnitsDirectory() {
                     key={catKey}
                     type="button"
                     onClick={() => setSelectedCategory(catKey)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${
-                      isActive
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 border ${isActive
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
                   >
                     <span>{CATEGORY_LABELS[catKey]}</span>
                     <span
-                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isActive ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-500'
-                      }`}
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${isActive ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-500'
+                        }`}
                     >
                       {count}
                     </span>
@@ -278,7 +276,7 @@ export function UnitsDirectory() {
               )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:m-3 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {filteredUnits.map((unit) => {
                 const catStyle = CATEGORY_COLORS[unit.category] || CATEGORY_COLORS.OTHER;
                 const isPreset = Boolean(unit.isPreset);
@@ -355,7 +353,7 @@ export function UnitsDirectory() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full overflow-hidden animate-fade-in">
             <div className="p-5 border-b border-slate-100 flex items-center justify-between">
-              <div>
+              <div className=''>
                 <h3 className="text-base font-bold text-slate-900">Add Standard Unit Template</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Available globally for all products, stock requests, and unit conversions.

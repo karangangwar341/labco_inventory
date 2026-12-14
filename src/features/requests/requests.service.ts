@@ -81,4 +81,64 @@ export const requestsService = {
   rejectRequest: async (id: string, reason: string): Promise<void> => {
     return apiClient.post(endpoints.stockRequests.reject(id), { reason });
   },
+
+  scanBill: async (payload: {
+    images?: string[];
+    extractedText?: string;
+    tokens?: Array<{ text: string; x: number; y: number; width?: number; height?: number; page?: number }>;
+    structuredItems?: Array<{
+      rawName: string;
+      categoryHint?: string | null;
+      quantity: number;
+      unit?: string | null;
+    }>;
+    direction?: 'STOCK_IN' | 'STOCK_OUT';
+    locationId?: string;
+  }) => {
+    return apiClient.post<{
+      provider: 'openrouter' | 'local-fallback';
+      model: string;
+      rerankApplied: boolean;
+      needsClientOcr: boolean;
+      invoiceReference: string | null;
+      totalLinesParsed: number;
+      lines: Array<{
+        lineIndex: number;
+        rawName: string;
+        categoryHint: string | null;
+        extractedQuantity: number;
+        extractedUnit: string | null;
+        selectedProductId: string | null;
+        selectedProductName: string | null;
+        selectedCategoryId: string | null;
+        selectedSubcategoryId: string | null;
+        selectedCategoryLabel: string | null;
+        selectedUnitId: string | null;
+        selectedUnitName: string | null;
+        confidence: number;
+        matchType: 'AI_SELECTED' | 'EXACT' | 'NEAREST' | 'UNMATCHED';
+        selectionReason: string | null;
+        warnings: string[];
+        topCandidates: Array<{
+          productId: string;
+          productName: string;
+          brand: string | null;
+          categoryId: string;
+          subcategoryId: string | null;
+          categoryLabel: string;
+          score: number;
+          matchType: 'EXACT' | 'NEAREST';
+          matchedUnitId: string | null;
+          matchedUnitName: string | null;
+          units: Array<{
+            unitId: string;
+            unitName: string;
+            isBaseUnit: boolean;
+            conversionToBase: number;
+          }>;
+          availableQty?: number;
+        }>;
+      }>;
+    }>(endpoints.stockRequests.scanBill(), payload);
+  },
 };

@@ -23,6 +23,8 @@ import { useAuth } from '@/features/auth/auth.store';
 import { queryKeys } from '@/lib/query/query-keys';
 import { authService } from '@/features/auth/auth.service';
 import type { CategoryDto } from '@/types/api';
+import { FilterableProductSelect } from '@/components/ui/FilterableProductSelect';
+import { BillScannerModal, type ScannedAutoFillLine } from './BillScannerModal';
 
 type Direction = 'STOCK_IN' | 'STOCK_OUT';
 type RequestLineDraft = {
@@ -82,6 +84,37 @@ export function CreateRequestForm() {
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'GRID' | 'CARDS'>('GRID');
   const [gridDefaultCategory, setGridDefaultCategory] = useState<string>('');
+  const [showBillScanner, setShowBillScanner] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return new URLSearchParams(window.location.search).get('scan') === '1';
+    }
+    return false;
+  });
+
+  const handleApplyScannedBill = useCallback(
+    (payload: { lines: ScannedAutoFillLine[]; invoiceReference: string | null; replaceExisting: boolean }) => {
+      const mapped: RequestLineDraft[] = payload.lines.map((l) => ({
+        categoryId: l.categoryId,
+        subcategoryId: l.subcategoryId,
+        productId: l.productId,
+        unitId: l.unitId,
+        quantity: l.quantity,
+        condition: 'USABLE',
+      }));
+      if (mapped.length === 0) return;
+
+      setLines((prev) => {
+        if (payload.replaceExisting) return mapped;
+        const nonEmpty = prev.filter((p) => p.productId || p.quantity);
+        return [...nonEmpty, ...mapped];
+      });
+      if (payload.invoiceReference) {
+        setReason((prev) => (prev.trim() ? prev : payload.invoiceReference!));
+      }
+      setFormError(null);
+    },
+    [],
+  );
 
   const createRowWithDefaultCategory = useCallback(() => {
     const cat = categories.find((c) => c.id === gridDefaultCategory);
@@ -148,13 +181,14 @@ export function CreateRequestForm() {
     [categories],
   );
   const categoriesForLine = (categoryId: string) => categories.filter((category) => category.parentId === categoryId);
-  const productsForLine = (line: RequestLineDraft) => selectableProducts.filter((product) => {
-    if (line.productId && product.id === line.productId) return true;
-    const productCategory = categories.find((category) => category.id === product.categoryId) ?? product.category;
-    if (line.subcategoryId) return product.categoryId === line.subcategoryId;
-    if (!line.categoryId) return true;
-    return product.categoryId === line.categoryId || productCategory?.parentId === line.categoryId;
-  });
+  const productsForLine = (line: RequestLineDraft) =>
+    selectableProducts.filter((product) => {
+      if (line.productId && product.id === line.productId) return true;
+      const productCategory = categories.find((category) => category.id === product.categoryId) ?? product.category;
+      if (line.subcategoryId) return product.categoryId === line.subcategoryId;
+      if (!line.categoryId) return true;
+      return product.categoryId === line.categoryId || productCategory?.parentId === line.categoryId;
+    });
   const selectedProductForLine = (line: RequestLineDraft) => products.find((product) => product.id === line.productId);
 
   const loadFormOptions = useCallback(async () => {
@@ -446,7 +480,7 @@ export function CreateRequestForm() {
         : 'Source Warehouse / Origin';
 
   return (
-    <div className={`mx-auto space-y-6 transition-all duration-150 ${viewMode === 'GRID' ? 'max-w-5xl' : 'max-w-3xl'}`}>
+    <div className={`mx-auto space-y-6 transition-all duration-150 ${viewMode === 'GRID' ? 'max-w-[1360px]' : 'max-w-3xl'}`}>
       <PageHeader
         title={editingDraftId
           ? 'Edit Stock Movement'
@@ -467,9 +501,19 @@ export function CreateRequestForm() {
                 : 'Record outgoing stock or internal consumption.'
         }
         actions={
-          <Link href="/requests" className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors">
-            ← Back to My Requests
-          </Link>
+          <div className="flex items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowBillScanner(true)}
+            >
+              Scan Bill / Invoice
+            </Button>
+            <Link href="/requests" className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors">
+              ← Back to My Requests
+            </Link>
+          </div>
         }
       />
 
@@ -810,12 +854,12 @@ export function CreateRequestForm() {
 
                   {/* Fast Spreadsheet Table */}
                   <div className="overflow-x-auto border border-slate-200/90 rounded-xl bg-white shadow-2xs">
-                    <table className="w-full min-w-[1020px] text-left text-xs border-collapse">
+                    <table className="w-full text-left text-xs border-collapse">
                       <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold uppercase tracking-wider text-[10px]">
                         <tr>
-                          <th className="py-2.5 px-3 w-10 text-center whitespace-nowrap">S.No</th>
-                          <th className="py-2.5 px-3 w-48 min-w-[170px] whitespace-nowrap">Category</th>
-                          <th className="py-2.5 px-3 min-w-[240px] whitespace-nowrap">Product &amp; Brand</th>
+                          <th className="py-2.5 px-2.5 w-10 text-center whitespace-nowrap">S.No</th>
+                          <th className="py-2.5 px-2.5 w-44 whitespace-nowrap">Category</th>
+                          <th className="py-2.5 px-2.5 whitespace-nowrap">Product &amp; Brand</th>
                           <th className="py-2.5 px-3 w-32 text-center whitespace-nowrap">Stock Available</th>
                           <th className="py-2.5 px-3 w-28 whitespace-nowrap">Condition</th>
                           <th className="py-2.5 px-3 w-28 whitespace-nowrap">Quantity</th>
@@ -842,7 +886,7 @@ export function CreateRequestForm() {
                               <td className="py-2 px-3 text-center font-mono text-[11px] text-slate-400 whitespace-nowrap">
                                 {index + 1}
                               </td>
-                              <td className="py-2 px-3 w-48 min-w-[170px]">
+                              <td className="py-2 px-2.5 w-44">
                                 <select
                                   value={line.subcategoryId || line.categoryId || ''}
                                   onChange={(e) => {
@@ -866,7 +910,7 @@ export function CreateRequestForm() {
                                       });
                                     }
                                   }}
-                                  className="w-full min-w-[150px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
                                 >
                                   <option value="">All Categories</option>
                                   {topLevelCategories.map((root) => {
@@ -891,22 +935,18 @@ export function CreateRequestForm() {
                                   })}
                                 </select>
                               </td>
-                              <td className="py-2 px-3 min-w-[240px]">
-                                <select
+                              <td className="py-2 px-2.5">
+                                <FilterableProductSelect
                                   value={line.productId}
-                                  onChange={(e) => handleProductChange(index, e.target.value)}
-                                  className="w-full min-w-[220px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  onChange={(nextProductId) => handleProductChange(index, nextProductId)}
+                                  options={productsForLine(line).map((p) => ({
+                                    value: p.id,
+                                    label: p.brand ? `${p.name} | ${p.brand}` : p.name,
+                                  }))}
+                                  placeholder={productsForLine(line).length === 0 ? 'No products in this category' : 'Select a product...'}
+                                  emptyText="No matching products"
                                   required
-                                >
-                                  <option value="">
-                                    {productsForLine(line).length === 0 ? 'No products in this category' : 'Select a product...'}
-                                  </option>
-                                  {productsForLine(line).map((p) => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.name} {p.brand ? `| ${p.brand}` : ''}
-                                    </option>
-                                  ))}
-                                </select>
+                                />
                               </td>
                               <td className="py-2 px-3 text-center whitespace-nowrap">
                                 {product ? (
@@ -1077,19 +1117,20 @@ export function CreateRequestForm() {
                         </div>
 
                         {/* Product Selector */}
-                        <Select
-                          label="Product"
-                          value={line.productId}
-                          onChange={(e) => handleProductChange(index, e.target.value)}
-                          required
-                        >
-                          <option value="">{line.categoryId ? 'Select a product...' : 'Select a category or product...'}</option>
-                          {productsForLine(line).map((option) => (
-                            <option key={option.id} value={option.id}>
-                              {option.brand ? `${option.name} | ${option.brand}` : option.name}
-                            </option>
-                          ))}
-                        </Select>
+                        <div className="space-y-1">
+                          <label className="block text-xs font-semibold text-slate-700">Product</label>
+                          <FilterableProductSelect
+                            value={line.productId}
+                            onChange={(nextProductId) => handleProductChange(index, nextProductId)}
+                            options={productsForLine(line).map((option) => ({
+                              value: option.id,
+                              label: option.brand ? `${option.name} | ${option.brand}` : option.name,
+                            }))}
+                            placeholder={line.categoryId ? 'Select a product...' : 'Select a category or product...'}
+                            emptyText="No matching products"
+                            required
+                          />
+                        </div>
                         {line.categoryId && productsForLine(line).length === 0 && (
                           <p className="text-[11px] text-slate-500">No approved products match this category{direction === 'STOCK_OUT' ? ' with available stock at this location' : ''}.</p>
                         )}
@@ -1212,6 +1253,17 @@ export function CreateRequestForm() {
           </div>
         </form>
       )}
+
+      <BillScannerModal
+        isOpen={showBillScanner}
+        onClose={() => setShowBillScanner(false)}
+        direction={direction}
+        locationId={locationId}
+        locations={availableLocations}
+        onLocationChange={(nextId) => setLocationId(nextId)}
+        products={selectableProducts}
+        onApply={handleApplyScannedBill}
+      />
     </div>
   );
 }

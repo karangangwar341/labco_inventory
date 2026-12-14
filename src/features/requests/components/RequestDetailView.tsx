@@ -45,23 +45,26 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
     if (searchParams.get('challan') === 'true') setShowChallanModal(true);
   }, [searchParams]);
 
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+
   const refreshRequest = async () => {
     await refetch();
   };
 
-  const handleCancel = async () => {
+  const handleCancel = () => {
     if (!request) return;
-    const confirmText =
-      request.status === 'PENDING_APPROVAL'
-        ? 'Cancel this request? Held stock will be released.'
-        : 'Cancel this draft?';
+    setShowCancelModal(true);
+  };
 
-    if (!window.confirm(confirmText)) return;
-
+  const executeCancel = async () => {
+    if (!request) return;
+    setIsCancelling(true);
     try {
       await requestsService.cancelRequest(request.id);
       await refreshRequest();
       await invalidation.afterRequestMutation(queryClient);
+      setShowCancelModal(false);
       setActionMsg({
         type: 'success',
         text:
@@ -71,6 +74,8 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       });
     } catch {
       setActionMsg({ type: 'error', text: 'Failed to cancel the request.' });
+    } finally {
+      setIsCancelling(false);
     }
   };
 
@@ -542,6 +547,30 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
           request={request}
         />
       )}
+
+      {/* Cancel Request Confirmation Modal */}
+      <Modal
+        isOpen={showCancelModal}
+        onClose={() => setShowCancelModal(false)}
+        title={request?.status === 'PENDING_APPROVAL' ? 'Cancel Pending Request' : 'Cancel Draft Request'}
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-2 text-xs text-slate-600">
+          <p>
+            {request?.status === 'PENDING_APPROVAL'
+              ? 'Cancel this request? Any held/reserved stock will be released immediately.'
+              : 'Are you sure you want to cancel this draft?'}
+          </p>
+          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <Button variant="secondary" size="sm" onClick={() => setShowCancelModal(false)}>
+              Keep Request
+            </Button>
+            <Button variant="danger" size="sm" isLoading={isCancelling} onClick={() => void executeCancel()}>
+              Confirm Cancel
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

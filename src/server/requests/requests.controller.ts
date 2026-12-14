@@ -17,6 +17,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { UserRole, RequestStatus, RequestType } from '@prisma/client';
 import { RequestsService } from './requests.service';
+import { BillScanService, type ScanBillRequestDto } from './bill-scan.service';
 import { CreateStockRequestDto } from './dto/create-stock-request.dto';
 import { UpdateStockRequestDto } from './dto/update-stock-request.dto';
 import {
@@ -29,7 +30,16 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('stock-requests')
 export class RequestsController {
-  constructor(private readonly requestsService: RequestsService) {}
+  constructor(
+    private readonly requestsService: RequestsService,
+    private readonly billScanService: BillScanService,
+  ) {}
+
+  @Post('scan-bill')
+  @ApiOperation({ summary: 'Scan a bill/invoice using OpenRouter AI (or local OCR fallback) and resolve Top-5 catalog matches' })
+  scanBill(@Body() body: ScanBillRequestDto, @CurrentUser() user: AuthenticatedUser) {
+    return this.billScanService.scanBill(body, user);
+  }
 
   @Post()
   @ApiOperation({ summary: 'Create a new stock request draft' })

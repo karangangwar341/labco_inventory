@@ -6,9 +6,13 @@ export const metadata: Metadata = {
   title: 'Labco Instruments - AI Warehouse & Operations',
   description: 'Enterprise ACID warehouse, manufacturing, and AI inventory ledger platform',
   icons: {
-    icon: '/labco-logo.png',
-    shortcut: '/labco-logo.png',
-    apple: '/labco-logo.png',
+    icon: [
+      { url: '/labco-favicon.svg', type: 'image/svg+xml' },
+      { url: '/labco-favicon.png', type: 'image/png', sizes: '256x256' },
+      { url: '/favicon.ico', sizes: 'any' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/labco-favicon.png',
   },
 };
 

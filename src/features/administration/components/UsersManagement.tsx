@@ -191,13 +191,14 @@ export function UsersManagement() {
     });
   };
 
+  const [disableTarget, setDisableTarget] = useState<UserAccount | null>(null);
+
   const toggleUserStatus = (user: UserAccount) => {
     setActionError(null);
     if (user.status === 'DISABLED') {
       enableMutation.mutate(user.id);
     } else {
-      if (!window.confirm(`Disable ${user.username}? Their active sessions will end immediately.`)) return;
-      disableMutation.mutate(user.id);
+      setDisableTarget(user);
     }
   };
 
@@ -884,6 +885,36 @@ export function UsersManagement() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Disable User Confirmation Modal */}
+      <Modal
+        isOpen={Boolean(disableTarget)}
+        onClose={() => setDisableTarget(null)}
+        title="Disable User Account"
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-2 text-sm text-[#5b6678]">
+          <p>
+            Disable <strong className="text-[#172033]">{disableTarget?.username}</strong>? Their active sessions will end immediately.
+          </p>
+          <div className="flex justify-end gap-2 border-t border-[#dbe3ee] pt-4">
+            <Button variant="secondary" onClick={() => setDisableTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={disableMutation.isPending}
+              onClick={() => {
+                if (!disableTarget) return;
+                disableMutation.mutate(disableTarget.id);
+                setDisableTarget(null);
+              }}
+            >
+              {disableMutation.isPending ? 'Disabling...' : 'Disable User'}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

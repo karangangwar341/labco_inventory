@@ -10,6 +10,23 @@ import { LoadingState } from '../../../components/feedback/LoadingState';
 import { notificationsService } from '../../notifications/notifications.service';
 import { NotificationSettings } from '../../notifications/notifications.types';
 import { queryKeys } from '../../../lib/query/query-keys';
+import { apiClient } from '../../../lib/api/client';
+import { endpoints } from '../../../lib/api/endpoints';
+
+interface AiSettingsResponse {
+  enabled: boolean;
+  model: string;
+  rerankModel: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string | null;
+  hasEnvFallback: boolean;
+}
+
+const OPENROUTER_VISION_PRESETS = [
+  { value: 'openrouter/free', label: 'OpenRouter Free Auto-Router (Fastest)' },
+  { value: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL (Free Vision)' },
+  { value: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', label: 'Nemotron 3 Nano Omni 30B (Free Vision)' },
+];
 
 const DEFAULT_SETTINGS: NotificationSettings = {
   receiptConfirmationEnabled: true,
@@ -56,6 +73,68 @@ export function SystemSettingsForm() {
   const settingsQuery = useQuery({ queryKey: queryKeys.notifications.settings(), queryFn: notificationsService.getSettings });
   const [draft, setDraft] = useState(DEFAULT_SETTINGS);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // OpenRouter AI Bill Scanning settings state
+  const aiSettingsQuery = useQuery({
+    queryKey: ['admin', 'ai-settings'],
+    queryFn: () => apiClient.get<AiSettingsResponse>(endpoints.admin.aiSettings()),
+  });
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [aiModel, setAiModel] = useState('openrouter/free');
+  const [aiRerankModel, setAiRerankModel] = useState('openrouter/free');
+  const [aiApiKeyInput, setAiApiKeyInput] = useState('');
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiTestResult, setAiTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    if (aiSettingsQuery.data) {
+      setAiEnabled(aiSettingsQuery.data.enabled);
+      setAiModel(aiSettingsQuery.data.model);
+      setAiRerankModel(aiSettingsQuery.data.rerankModel);
+    }
+  }, [aiSettingsQuery.data]);
+
+  const saveAiMutation = useMutation({
+    mutationFn: (payload: {
+      enabled?: boolean;
+      model?: string;
+      rerankModel?: string;
+      apiKey?: string;
+      clearApiKey?: boolean;
+    }) => apiClient.patch<AiSettingsResponse>(endpoints.admin.aiSettings(), payload),
+    onSuccess: async (updated) => {
+      setAiApiKeyInput('');
+      setAiError(null);
+      setAiNotice('OpenRouter AI settings saved.');
+      setAiTestResult(null);
+      queryClient.setQueryData(['admin', 'ai-settings'], updated);
+    },
+    onError: (err) => {
+      setAiNotice(null);
+      setAiError(err instanceof Error ? err.message : 'Could not save AI settings.');
+    },
+  });
+
+  const testAiMutation = useMutation({
+    mutationFn: () =>
+      apiClient.post<{ ok: boolean; message: string; label?: string }>(
+        endpoints.admin.testAiSettings(),
+        aiApiKeyInput.trim() ? { apiKey: aiApiKeyInput.trim() } : {},
+      ),
+    onSuccess: (res) => {
+      setAiTestResult({
+        ok: res.ok,
+        message: res.label ? `${res.message} (Key: ${res.label})` : res.message,
+      });
+    },
+    onError: (err) => {
+      setAiTestResult({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Key test failed.',
+      });
+    },
+  });
 
   useEffect(() => {
     if (settingsQuery.data) setDraft(settingsQuery.data);
@@ -154,6 +233,159 @@ export function SystemSettingsForm() {
 
         <div className="flex justify-end"><Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Saving...' : 'Save settings'}</Button></div>
       </form>
+
+      {/* OpenRouter Free AI Bill Scanning Configuration */}
+      <section className="space-y-4 rounded-xl border border-[#dbe3ee] bg-white p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-[#172033]">AI Bill &amp; Invoice Scanning (OpenRouter)</h2>
+            <p className="mt-1 text-sm text-[#5b6678]">
+              Configure an OpenRouter API key (free-tier models supported) to scan PDF/image bills and select exact catalog products from Top-5 fuzzy matches. Falls back to local browser OCR if unconfigured.
+            </p>
+          </div>
+          {aiSettingsQuery.data && (
+            <span
+              className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium shrink-0 ${
+                aiSettingsQuery.data.hasApiKey || aiSettingsQuery.data.hasEnvFallback
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-slate-100 text-slate-600 border border-slate-200'
+              }`}
+            >
+              {aiSettingsQuery.data.hasApiKey
+                ? `Key Saved (${aiSettingsQuery.data.apiKeyMasked})`
+                : aiSettingsQuery.data.hasEnvFallback
+                  ? 'Using Env Key'
+                  : 'No Key (Local OCR Fallback)'}
+            </span>
+          )}
+        </div>
+
+        {aiNotice && <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] p-3 text-xs text-[#18794e]">{aiNotice}</div>}
+        {aiError && <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] p-3 text-xs text-[#b42318]">{aiError}</div>}
+        {aiTestResult && (
+          <div
+            role="status"
+            className={`rounded-lg border p-3 text-xs ${
+              aiTestResult.ok
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                : 'border-rose-200 bg-rose-50 text-rose-800'
+            }`}
+          >
+            {aiTestResult.message}
+          </div>
+        )}
+
+        <label className="flex items-center gap-2.5 text-sm font-medium text-[#172033] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={aiEnabled}
+            onChange={(e) => setAiEnabled(e.target.checked)}
+            className="rounded border-slate-300 text-blue-600 h-4 w-4"
+          />
+          Enable OpenRouter AI for bill/invoice scanning &amp; Top-5 product selection
+        </label>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              OpenRouter API Key {aiSettingsQuery.data?.hasApiKey ? '(leave blank to keep existing key)' : ''}
+            </label>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="password"
+                autoComplete="off"
+                value={aiApiKeyInput}
+                onChange={(e) => setAiApiKeyInput(e.target.value)}
+                placeholder={aiSettingsQuery.data?.hasApiKey ? `Saved: ${aiSettingsQuery.data.apiKeyMasked}` : 'sk-or-v1-...'}
+                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={testAiMutation.isPending}
+                onClick={() => {
+                  setAiTestResult(null);
+                  testAiMutation.mutate();
+                }}
+              >
+                {testAiMutation.isPending ? 'Testing...' : 'Test Key'}
+              </Button>
+              {aiSettingsQuery.data?.hasApiKey && (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={saveAiMutation.isPending}
+                  onClick={() => saveAiMutation.mutate({ clearApiKey: true })}
+                >
+                  Clear Key
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Primary Vision / Extraction Model
+            </label>
+            <select
+              value={OPENROUTER_VISION_PRESETS.some((p) => p.value === aiModel) ? aiModel : '__custom__'}
+              onChange={(e) => {
+                if (e.target.value !== '__custom__') setAiModel(e.target.value);
+              }}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-blue-500 focus:outline-none mb-1.5"
+            >
+              {OPENROUTER_VISION_PRESETS.map((preset) => (
+                <option key={preset.value} value={preset.value}>
+                  {preset.label}
+                </option>
+              ))}
+              <option value="__custom__">Custom OpenRouter Model ID</option>
+            </select>
+            <input
+              type="text"
+              value={aiModel}
+              onChange={(e) => setAiModel(e.target.value)}
+              placeholder="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-mono focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Top-5 Selection / Rerank Model
+            </label>
+            <input
+              type="text"
+              value={aiRerankModel}
+              onChange={(e) => setAiRerankModel(e.target.value)}
+              placeholder="nvidia/nemotron-3-ultra-550b-a55b:free"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Text model used in Pass 2 to choose the exact product &amp; unit from the Top-5 fuzzy shortlist.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex justify-end pt-1">
+          <Button
+            type="button"
+            disabled={saveAiMutation.isPending}
+            onClick={() =>
+              saveAiMutation.mutate({
+                enabled: aiEnabled,
+                model: aiModel,
+                rerankModel: aiRerankModel,
+                ...(aiApiKeyInput.trim() ? { apiKey: aiApiKeyInput.trim() } : {}),
+              })
+            }
+          >
+            {saveAiMutation.isPending ? 'Saving AI Settings...' : 'Save AI Settings'}
+          </Button>
+        </div>
+      </section>
     </div>
   );
 }

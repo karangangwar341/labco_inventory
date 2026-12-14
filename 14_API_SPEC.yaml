@@ -264,6 +264,12 @@ paths:
       summary: Create a stock request draft.
       responses:
         "201": { description: Draft created }
+  /stock-requests/scan-bill:
+    post:
+      summary: Scan a bill/invoice (PDF/image) via OpenRouter AI (with local OCR fallback) and return Top-5 catalog matches to pre-fill a Stock In / Stock Out form.
+      responses:
+        "200": { description: Extracted bill items with AI-selected product/unit and Top-5 candidate matches }
+        "400": { description: Missing extractable bill content }
   /stock-requests/{requestId}/submit:
     post:
       summary: Validate and submit request; reserve stock when applicable.

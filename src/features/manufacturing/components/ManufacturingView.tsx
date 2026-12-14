@@ -96,6 +96,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
 
   // Super Admin Rejection modal state
   const [rejectingRunId, setRejectingRunId] = useState<string | null>(null);
+  const [confirmDeleteRunId, setConfirmDeleteRunId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>("");
 
 
@@ -1275,16 +1276,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                           variant="danger"
                           size="sm"
                           isLoading={deleteMutation.isPending}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                "Delete this production draft? It has not changed inventory and cannot be restored.",
-                              )
-                            ) {
-                              setErrorMsg(null);
-                              deleteMutation.mutate(selectedRun.id);
-                            }
-                          }}
+                          onClick={() => setConfirmDeleteRunId(selectedRun.id)}
                         >
                           Delete draft
                         </Button>
@@ -1854,6 +1846,38 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
               }}
             >
               🚀 Submit {selectedDraftIds.length} Run{selectedDraftIds.length === 1 ? "" : "s"} for Approval
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Confirm Delete Production Draft Modal */}
+      <Modal
+        isOpen={Boolean(confirmDeleteRunId)}
+        onClose={() => setConfirmDeleteRunId(null)}
+        title="Delete Production Draft"
+        maxWidth="md"
+      >
+        <div className="space-y-4 pt-2 text-xs text-slate-600">
+          <p>
+            Delete this production draft? It has not changed inventory and cannot be restored.
+          </p>
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
+            <Button variant="secondary" size="sm" onClick={() => setConfirmDeleteRunId(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              isLoading={deleteMutation.isPending}
+              onClick={() => {
+                if (!confirmDeleteRunId) return;
+                setErrorMsg(null);
+                deleteMutation.mutate(confirmDeleteRunId);
+                setConfirmDeleteRunId(null);
+              }}
+            >
+              Delete Draft
             </Button>
           </div>
         </div>
