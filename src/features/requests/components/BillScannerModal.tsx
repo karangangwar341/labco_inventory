@@ -217,7 +217,7 @@ export function BillScannerModal({
       onClose={handleClose}
       title="Scan Bill / Invoice (Auto-Fill)"
       description="Upload a PDF or image bill. AI extracts all line items and selects exact products from the Top-5 nearest catalog matches."
-      maxWidth="2xl"
+      maxWidth="5xl"
     >
       <div className="space-y-4 pt-2">
         {direction === 'STOCK_OUT' && locations.length > 0 && (
@@ -306,15 +306,15 @@ export function BillScannerModal({
 
         {/* Review Table */}
         {rows.length > 0 && (
-          <div className="max-h-[420px] overflow-y-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs">
+          <div className="max-h-[420px] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200">
+            <table className="w-full table-fixed text-left text-xs">
               <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-semibold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="px-3 py-2 w-8">Use</th>
-                  <th className="px-3 py-2">Bill Item</th>
-                  <th className="px-3 py-2">Matched Catalog Product</th>
-                  <th className="px-3 py-2 w-28">Qty</th>
-                  <th className="px-3 py-2 w-32">Unit</th>
+                  <th className="w-12 px-2 py-2.5 text-center whitespace-nowrap">Use</th>
+                  <th className="px-3 py-2.5">Bill Item</th>
+                  <th className="px-3 py-2.5">Matched Catalog Product</th>
+                  <th className="w-24 px-2.5 py-2.5">Qty</th>
+                  <th className="w-32 px-2.5 py-2.5">Unit</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
@@ -326,7 +326,7 @@ export function BillScannerModal({
 
                   return (
                     <tr key={row.lineIndex} className={row.included ? 'bg-white' : 'bg-slate-50/60 opacity-65'}>
-                      <td className="px-3 py-2.5 align-top">
+                      <td className="px-2 py-2.5 align-top text-center">
                         <input
                           type="checkbox"
                           checked={row.included}
@@ -334,7 +334,7 @@ export function BillScannerModal({
                           className="h-4 w-4 rounded border-slate-300 text-blue-600"
                         />
                       </td>
-                      <td className="px-3 py-2.5 align-top space-y-1">
+                      <td className="min-w-0 px-3 py-2.5 align-top space-y-1 break-words">
                         <div className="font-medium text-slate-900">{row.rawName}</div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Badge
@@ -382,7 +382,7 @@ export function BillScannerModal({
                           <p key={idx} className="text-[11px] text-amber-700">{w}</p>
                         ))}
                       </td>
-                      <td className="px-3 py-2.5 align-top space-y-1">
+                      <td className="min-w-0 px-3 py-2.5 align-top space-y-1">
                         <FilterableProductSelect
                           value={row.productId}
                           onChange={(nextProductId) => updateRow(row.lineIndex, { productId: nextProductId })}
@@ -412,7 +412,7 @@ export function BillScannerModal({
                           </a>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 align-top">
+                      <td className="px-2.5 py-2.5 align-top">
                         <input
                           type="number"
                           min="0.01"
@@ -422,7 +422,7 @@ export function BillScannerModal({
                           className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
                         />
                       </td>
-                      <td className="px-3 py-2.5 align-top">
+                      <td className="px-2.5 py-2.5 align-top">
                         <select
                           value={row.unitId}
                           disabled={!selectedProd}

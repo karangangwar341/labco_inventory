@@ -117,7 +117,7 @@ export function FilterableProductSelect({
   };
 
   return (
-    <div className={`relative w-full ${className}`}>
+    <div className={`relative w-full min-w-0 ${className}`}>
       {/* Hidden native input for HTML5 required form validation */}
       {required && (
         <input
@@ -138,13 +138,13 @@ export function FilterableProductSelect({
           setQuery('');
           setIsOpen((prev) => !prev);
         }}
-        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white border rounded-lg text-xs font-medium text-left shadow-2xs transition-colors ${
+        className={`w-full min-w-0 overflow-hidden flex items-center justify-between gap-2 px-2.5 py-1.5 bg-white border rounded-lg text-xs font-medium text-left shadow-2xs transition-colors ${
           isOpen
             ? 'border-blue-600 ring-1 ring-blue-600'
             : 'border-slate-200 hover:border-slate-300'
         } ${disabled ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'text-slate-900 cursor-pointer'}`}
       >
-        <span className={`truncate ${selectedOption ? 'text-slate-900' : 'text-slate-500'}`}>
+        <span className={`min-w-0 flex-1 truncate ${selectedOption ? 'text-slate-900' : 'text-slate-500'}`}>
           {selectedOption ? selectedOption.label : placeholder}
         </span>
         <svg className="w-3.5 h-3.5 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
