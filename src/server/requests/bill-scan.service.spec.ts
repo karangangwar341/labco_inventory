@@ -715,6 +715,7 @@ describe('Bill Scanning, OpenRouter Settings & Top-5 Catalog Matching', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body.messages[0].content).toContain('Tolerate spelling mistakes, OCR typos, abbreviations');
     const userParts = body.messages[1].content as Array<{ type: string }>;
     const imageParts = userParts.filter((p) => p.type === 'image_url');
     expect(imageParts).toHaveLength(1);
@@ -789,6 +790,7 @@ describe('Bill Scanning, OpenRouter Settings & Top-5 Catalog Matching', () => {
     vi.unstubAllGlobals();
 
     const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(body.messages[0].content).toContain('Tolerate spelling mistakes, OCR typos, abbreviations');
     const userParts = body.messages[1].content as Array<{ type: string }>;
     expect(userParts.some((p) => p.type === 'image_url')).toBe(false);
     expect(step2.provider).toBe('openai');
