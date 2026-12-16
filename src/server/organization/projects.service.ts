@@ -19,6 +19,11 @@ import {
 } from '@prisma/client';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { computeDuplicateKey } from '../catalog/products.service';
+import {
+  getProjectAiAccessMap,
+  isProjectAiEnabled,
+  setProjectAiEnabled,
+} from '../requests/ai-settings.service';
 
 @Injectable()
 export class ProjectsService {
@@ -57,7 +62,7 @@ export class ProjectsService {
       });
     }
 
-    return project;
+    return { ...project, aiFeatureEnabled: true };
   }
 
 
@@ -125,15 +130,22 @@ export class ProjectsService {
 
   async findAll(currentUser: AuthenticatedUser) {
     if (currentUser.role === UserRole.SUPER_ADMIN) {
-      return this.prisma.project.findMany({
-        orderBy: { name: 'asc' },
-        include: {
-          warehouseAssignments: {
-            where: { isActive: true },
-            include: { warehouse: true },
+      const [projects, aiAccessMap] = await Promise.all([
+        this.prisma.project.findMany({
+          orderBy: { name: 'asc' },
+          include: {
+            warehouseAssignments: {
+              where: { isActive: true },
+              include: { warehouse: true },
+            },
           },
-        },
-      });
+        }),
+        getProjectAiAccessMap(this.prisma),
+      ]);
+      return projects.map((project) => ({
+        ...project,
+        aiFeatureEnabled: aiAccessMap[project.id] !== false,
+      }));
     }
 
     if (currentUser.role === UserRole.PROJECT_ADMIN) {
@@ -146,15 +158,22 @@ export class ProjectsService {
         return [];
       }
 
-      return this.prisma.project.findMany({
-        where: { id: user.projectId },
-        include: {
-          warehouseAssignments: {
-            where: { isActive: true },
-            // Note REQ: Project Admin inbound views hide warehouse identity, but allowed warehouses metadata can be scoped
+      const [projects, aiAccessMap] = await Promise.all([
+        this.prisma.project.findMany({
+          where: { id: user.projectId },
+          include: {
+            warehouseAssignments: {
+              where: { isActive: true },
+              // Note REQ: Project Admin inbound views hide warehouse identity, but allowed warehouses metadata can be scoped
+            },
           },
-        },
-      });
+        }),
+        getProjectAiAccessMap(this.prisma),
+      ]);
+      return projects.map((project) => ({
+        ...project,
+        aiFeatureEnabled: aiAccessMap[project.id] !== false,
+      }));
     }
 
     throw new ForbiddenException('Store Admin cannot list project directory');
@@ -170,24 +189,30 @@ export class ProjectsService {
       throw new ForbiddenException('Store Admin cannot view project organization');
     }
 
-    const project = await this.prisma.project.findUnique({
-      where: { id },
-      include: {
-        warehouseAssignments: {
-          where: { isActive: true },
-          include: { warehouse: true },
+    const [project, aiFeatureEnabled] = await Promise.all([
+      this.prisma.project.findUnique({
+        where: { id },
+        include: {
+          warehouseAssignments: {
+            where: { isActive: true },
+            include: { warehouse: true },
+          },
         },
-      },
-    });
+      }),
+      isProjectAiEnabled(this.prisma, id),
+    ]);
 
     if (!project) {
       throw new NotFoundException(`Project not found`);
     }
 
-    return project;
+    return {
+      ...project,
+      aiFeatureEnabled,
+    };
   }
 
-  async update(id: string, dto: UpdateProjectDto) {
+  async update(id: string, dto: UpdateProjectDto, actorUserId?: string) {
     const project = await this.prisma.project.findUnique({ where: { id } });
     if (!project) {
       throw new NotFoundException(`Project not found`);
@@ -201,13 +226,26 @@ export class ProjectsService {
       }
     }
 
-    return this.prisma.project.update({
-      where: { id },
-      data: {
-        name: dto.name?.trim(),
-        status: dto.status,
-      },
-    });
+    const updated =
+      dto.name !== undefined || dto.status !== undefined
+        ? await this.prisma.project.update({
+            where: { id },
+            data: {
+              name: dto.name?.trim(),
+              status: dto.status,
+            },
+          })
+        : project;
+
+    const aiFeatureEnabled =
+      typeof dto.aiFeatureEnabled === 'boolean'
+        ? await setProjectAiEnabled(this.prisma, id, dto.aiFeatureEnabled, actorUserId)
+        : await isProjectAiEnabled(this.prisma, id);
+
+    return {
+      ...updated,
+      aiFeatureEnabled,
+    };
   }
 
   async assignWarehouse(projectId: string, warehouseId: string, changedById: string) {

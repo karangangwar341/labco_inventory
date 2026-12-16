@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 
 export const AI_OPENROUTER_SETTING_KEY = 'ai_openrouter_settings';
+export const AI_PROJECT_ACCESS_SETTING_KEY = 'ai_project_access';
 export const DEFAULT_OPENROUTER_VISION_MODEL = 'openrouter/free';
 export const DEFAULT_OPENROUTER_RERANK_MODEL = 'openrouter/free';
 export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
@@ -94,6 +95,83 @@ export interface RuntimeOpenRouterConfig {
   geminiModel: string;
   openaiApiKey: string | null;
   openaiModel: string;
+}
+
+export interface StoredProjectAiAccess {
+  byProjectId?: Record<string, boolean>;
+}
+
+export async function getProjectAiAccessMap(prisma: PrismaService): Promise<Record<string, boolean>> {
+  if (!prisma?.systemSetting?.findUnique) {
+    return {};
+  }
+  const record = await prisma.systemSetting.findUnique({
+    where: { key: AI_PROJECT_ACCESS_SETTING_KEY },
+  });
+  const raw = (record?.valueJson as StoredProjectAiAccess | null) || {};
+  if (!raw.byProjectId || typeof raw.byProjectId !== 'object' || Array.isArray(raw.byProjectId)) {
+    return {};
+  }
+  const clean: Record<string, boolean> = {};
+  for (const [projectId, val] of Object.entries(raw.byProjectId)) {
+    if (typeof val === 'boolean') {
+      clean[projectId] = val;
+    }
+  }
+  return clean;
+}
+
+export async function isProjectAiEnabled(prisma: PrismaService, projectId: string): Promise<boolean> {
+  if (!projectId) return true;
+  const map = await getProjectAiAccessMap(prisma);
+  return map[projectId] !== false;
+}
+
+export async function setProjectAiEnabled(
+  prisma: PrismaService,
+  projectId: string,
+  enabled: boolean,
+  actorUserId?: string,
+): Promise<boolean> {
+  const normalized = Boolean(enabled);
+  if (!prisma?.systemSetting?.upsert) {
+    return normalized;
+  }
+
+  const currentMap = await getProjectAiAccessMap(prisma);
+  const previousEnabled = currentMap[projectId] !== false;
+  const nextMap: Record<string, boolean> = {
+    ...currentMap,
+    [projectId]: normalized,
+  };
+
+  await prisma.systemSetting.upsert({
+    where: { key: AI_PROJECT_ACCESS_SETTING_KEY },
+    create: {
+      key: AI_PROJECT_ACCESS_SETTING_KEY,
+      valueJson: { byProjectId: nextMap } as any,
+      updatedById: actorUserId,
+    },
+    update: {
+      valueJson: { byProjectId: nextMap } as any,
+      updatedById: actorUserId,
+    },
+  });
+
+  if (actorUserId && prisma.auditEvent?.create && previousEnabled !== normalized) {
+    await prisma.auditEvent.create({
+      data: {
+        actorUserId,
+        action: 'PROJECT_AI_ACCESS_UPDATED',
+        entityType: 'Project',
+        entityId: projectId,
+        beforeJson: { aiFeatureEnabled: previousEnabled } as any,
+        afterJson: { aiFeatureEnabled: normalized } as any,
+      },
+    });
+  }
+
+  return normalized;
 }
 
 @Injectable()
@@ -453,6 +531,22 @@ export class AiSettingsService {
       openaiApiKey,
       openaiModel: stored.openaiModel || DEFAULT_OPENAI_MODEL,
     };
+  }
+
+  async getProjectAiAccessMap(): Promise<Record<string, boolean>> {
+    return getProjectAiAccessMap(this.prisma);
+  }
+
+  async isProjectAiEnabled(projectId: string): Promise<boolean> {
+    return isProjectAiEnabled(this.prisma, projectId);
+  }
+
+  async setProjectAiEnabled(
+    projectId: string,
+    enabled: boolean,
+    actorUserId?: string,
+  ): Promise<boolean> {
+    return setProjectAiEnabled(this.prisma, projectId, enabled, actorUserId);
   }
 
   async testConnection(

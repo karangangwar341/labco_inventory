@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import type { ActiveAiProvider } from './ai-settings.service';
 import { AiSettingsService } from './ai-settings.service';
@@ -195,6 +195,17 @@ export class BillScanService {
         locationIds: dto.locationIds,
       }),
     ]);
+
+    if (scopedContext.scopedProjectId) {
+      const projectAiEnabled = await this.aiSettingsService.isProjectAiEnabled(
+        scopedContext.scopedProjectId,
+      );
+      if (!projectAiEnabled) {
+        throw new ForbiddenException(
+          'AI scanning is disabled for this project by Super Admin',
+        );
+      }
+    }
 
     const hasPdfFile =
       hasFiles && dto.files!.some((f) => f.mimeType === 'application/pdf');

@@ -25,6 +25,7 @@ export interface OrganizationOption {
 }
 
 export interface ManagedProject extends OrganizationOption {
+  aiFeatureEnabled?: boolean;
   warehouseAssignments?: Array<{ id: string; warehouseId: string; isActive: boolean; warehouse: OrganizationOption }>;
 }
 
@@ -122,7 +123,10 @@ export const administrationService = {
     return apiClient.post(endpoints.organization.cloneCatalog(projectId), payload);
   },
 
-  updateProject: async (id: string, payload: { name?: string; status?: 'ACTIVE' | 'INACTIVE' }): Promise<ManagedProject> => {
+  updateProject: async (
+    id: string,
+    payload: { name?: string; status?: 'ACTIVE' | 'INACTIVE'; aiFeatureEnabled?: boolean },
+  ): Promise<ManagedProject> => {
     return apiClient.patch(endpoints.organization.updateProject(id), payload);
   },
 

@@ -31,7 +31,7 @@ export async function PATCH(
     const body = await req.json().catch(() => ({}));
     const dto = await validateDto(UpdateProjectDto, body);
 
-    const data = await container.projectsService.update(id, dto);
+    const data = await container.projectsService.update(id, dto, user.id);
     return NextResponse.json(data);
   } catch (error) {
     return handleApiError(error);

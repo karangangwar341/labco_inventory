@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsOptional, IsString } from 'class-validator';
 import { OrganizationStatus } from '@prisma/client';
 
 export class UpdateProjectDto {
@@ -12,4 +12,12 @@ export class UpdateProjectDto {
   @IsOptional()
   @IsEnum(OrganizationStatus)
   status?: OrganizationStatus;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Controls whether AI bill and indent scanning is enabled for this project',
+  })
+  @IsOptional()
+  @IsBoolean()
+  aiFeatureEnabled?: boolean;
 }

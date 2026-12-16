@@ -55,4 +55,5 @@ export interface CurrentUserProfile {
   projectId?: string | null;
   warehouseId?: string | null;
   assignedWarehouseIds?: string[];
+  aiFeatureEnabled?: boolean;
 }

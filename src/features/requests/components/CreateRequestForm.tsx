@@ -716,6 +716,8 @@ export function CreateRequestForm() {
         ? 'Project Facility (Internal Stock-Out)'
         : 'Source Warehouse / Origin';
 
+  const canUseAiScanner = user?.role !== 'PROJECT_ADMIN' || user?.aiFeatureEnabled !== false;
+
   return (
     <div className={`mx-auto space-y-6 transition-all duration-150 ${viewMode === 'GRID' ? 'max-w-[1360px]' : 'max-w-3xl'}`}>
       <PageHeader
@@ -739,14 +741,16 @@ export function CreateRequestForm() {
         }
         actions={
           <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowBillScanner(true)}
-            >
-              Upload Bill (Auto-Fill)
-            </Button>
+            {canUseAiScanner && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowBillScanner(true)}
+              >
+                Upload Bill (Auto-Fill)
+              </Button>
+            )}
             <Link href="/requests" className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors">
               ← Back to My Requests
             </Link>
@@ -1706,23 +1710,25 @@ export function CreateRequestForm() {
         </Card>
       )}
 
-      <BillScannerModal
-        isOpen={showBillScanner}
-        onClose={() => setShowBillScanner(false)}
-        direction={direction}
-        locationId={locationId}
-        locations={availableLocations}
-        onLocationChange={(nextId) => setLocationId(nextId)}
-        multiWarehouseMode={multiWarehouseMode}
-        selectedLocationIds={selectedWarehouseIds}
-        availableByLocationProduct={availableByLocationProduct}
-        onMultiWarehouseChange={(enabled, ids) => {
-          setMultiWarehouseMode(enabled);
-          setSelectedWarehouseIds(ids);
-        }}
-        products={products}
-        onApply={handleApplyScannedBill}
-      />
+      {canUseAiScanner && (
+        <BillScannerModal
+          isOpen={showBillScanner}
+          onClose={() => setShowBillScanner(false)}
+          direction={direction}
+          locationId={locationId}
+          locations={availableLocations}
+          onLocationChange={(nextId) => setLocationId(nextId)}
+          multiWarehouseMode={multiWarehouseMode}
+          selectedLocationIds={selectedWarehouseIds}
+          availableByLocationProduct={availableByLocationProduct}
+          onMultiWarehouseChange={(enabled, ids) => {
+            setMultiWarehouseMode(enabled);
+            setSelectedWarehouseIds(ids);
+          }}
+          products={products}
+          onApply={handleApplyScannedBill}
+        />
+      )}
     </div>
   );
 }

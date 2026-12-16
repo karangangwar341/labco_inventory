@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { User, UserStatus, LoginOutcome, UserRole, ProductStatus, ProductKind, CatalogScope, OrganizationStatus, LocationType } from '@prisma/client';
 import { AuthResponseDto } from './dto/auth-response.dto';
+import { isProjectAiEnabled } from '../requests/ai-settings.service';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 
@@ -316,7 +317,7 @@ export class AuthService {
             select: { id: true, locationType: true, warehouseId: true, projectId: true, warehouse: { select: { name: true } }, project: { select: { name: true } } },
           });
 
-    const [products, categories, locations] = await Promise.all([
+    const [products, categories, locations, aiFeatureEnabled] = await Promise.all([
       this.prisma.product.findMany({
         where: productScope,
         select: {
@@ -330,6 +331,9 @@ export class AuthService {
       }),
       this.prisma.category.findMany({ where: categoryScope, select: { id: true, name: true, parentId: true, ownerScope: true, projectId: true }, orderBy: { name: 'asc' }, take: 250 }),
       locationQuery,
+      role === UserRole.PROJECT_ADMIN && user.projectId
+        ? isProjectAiEnabled(this.prisma, user.projectId)
+        : Promise.resolve(true),
     ]);
 
     return {
@@ -341,6 +345,7 @@ export class AuthService {
         projectId: user.projectId,
         warehouseId: user.warehouseId ?? storeAdminWarehouseIds[0] ?? null,
         warehouseIds: storeAdminWarehouseIds,
+        aiFeatureEnabled,
       },
       products,
       categories,

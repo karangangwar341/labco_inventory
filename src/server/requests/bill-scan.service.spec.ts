@@ -940,4 +940,25 @@ describe('Bill Scanning, OpenRouter Settings & Top-5 Catalog Matching', () => {
     expect(visionRetryResult.lines).toHaveLength(2);
     expect(visionRetryResult.lines[1].selectedProductId).toBe('p-beaker');
   });
+
+  it('rejects PROJECT_ADMIN bill scan when project AI feature is disabled by Super Admin', async () => {
+    const projectAdmin: any = {
+      id: 'pa-1',
+      role: UserRole.PROJECT_ADMIN,
+      projectId: 'proj-1',
+    };
+    mockPrisma.systemSetting.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where?.key === 'ai_project_access') {
+        return { valueJson: { byProjectId: { 'proj-1': false } } };
+      }
+      return null;
+    });
+
+    await expect(
+      billScanService.scanBill(
+        { extractedText: '1 Hydrochloric Acid 37% 2 Bottle' },
+        projectAdmin,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

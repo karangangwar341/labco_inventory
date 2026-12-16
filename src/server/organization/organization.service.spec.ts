@@ -45,6 +45,13 @@ describe('Organization Services (Projects & Warehouses)', () => {
         findFirst: vi.fn(),
         create: vi.fn(),
       },
+      systemSetting: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        upsert: vi.fn().mockResolvedValue({}),
+      },
+      auditEvent: {
+        create: vi.fn().mockResolvedValue({}),
+      },
     };
 
     projectsService = new ProjectsService(mockPrisma as any);
@@ -325,6 +332,54 @@ describe('Organization Services (Projects & Warehouses)', () => {
 
       expect(res.totalCreated).toBe(2);
       expect(mockPrisma.project.create).toHaveBeenCalledTimes(2);
+    });
+
+    it('toggles per-project aiFeatureEnabled setting and exposes it on findById and findAll', async () => {
+      const superAdmin: any = { id: 'su-1', role: UserRole.SUPER_ADMIN };
+      mockPrisma.project.findUnique.mockResolvedValue({
+        id: 'proj-1',
+        name: 'RML Lucknow',
+        status: OrganizationStatus.ACTIVE,
+      });
+      mockPrisma.project.findMany = vi.fn().mockResolvedValue([
+        { id: 'proj-1', name: 'RML Lucknow', status: OrganizationStatus.ACTIVE, warehouseAssignments: [] },
+        { id: 'proj-2', name: 'Apex Lab', status: OrganizationStatus.ACTIVE, warehouseAssignments: [] },
+      ]);
+
+      const updated = await projectsService.update(
+        'proj-1',
+        { aiFeatureEnabled: false },
+        'su-1',
+      );
+      expect(updated.aiFeatureEnabled).toBe(false);
+      expect(mockPrisma.systemSetting.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { key: 'ai_project_access' },
+          create: expect.objectContaining({
+            valueJson: { byProjectId: { 'proj-1': false } },
+          }),
+        }),
+      );
+      expect(mockPrisma.auditEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'PROJECT_AI_ACCESS_UPDATED',
+            entityId: 'proj-1',
+            afterJson: { aiFeatureEnabled: false },
+          }),
+        }),
+      );
+
+      mockPrisma.systemSetting.findUnique.mockResolvedValue({
+        valueJson: { byProjectId: { 'proj-1': false } },
+      });
+
+      const foundOne = await projectsService.findById('proj-1', superAdmin);
+      expect(foundOne.aiFeatureEnabled).toBe(false);
+
+      const list = await projectsService.findAll(superAdmin);
+      expect(list.find((p: any) => p.id === 'proj-1')?.aiFeatureEnabled).toBe(false);
+      expect(list.find((p: any) => p.id === 'proj-2')?.aiFeatureEnabled).toBe(true);
     });
   });
 });

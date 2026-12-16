@@ -62,9 +62,13 @@ export class ProjectsController {
 
   @Patch(':id')
   @Roles(UserRole.SUPER_ADMIN)
-  @ApiOperation({ summary: 'Update project organization status/name (Super Admin only)' })
-  update(@Param('id') id: string, @Body() dto: UpdateProjectDto) {
-    return this.projectsService.update(id, dto);
+  @ApiOperation({ summary: 'Update project organization status/name/AI access (Super Admin only)' })
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateProjectDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.projectsService.update(id, dto, user.id);
   }
 
   @Post(':id/warehouses')

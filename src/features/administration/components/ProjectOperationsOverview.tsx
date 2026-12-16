@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter, usePathname, useParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/query/query-keys";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -137,13 +138,39 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
     return [];
   };
 
+  const queryClient = useQueryClient();
+  const [aiToggleFeedback, setAiToggleFeedback] = useState<string | null>(null);
+  const [aiToggleError, setAiToggleError] = useState<string | null>(null);
+
+  const toggleAiAccessMutation = useMutation({
+    mutationFn: (enabled: boolean) =>
+      administrationService.updateProject(projectId, { aiFeatureEnabled: enabled }),
+    onSuccess: async (updated) => {
+      setAiToggleError(null);
+      setAiToggleFeedback(
+        updated.aiFeatureEnabled
+          ? "AI bill & indent scanning enabled for this project."
+          : "AI bill & indent scanning disabled for this project.",
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["administration", "project-overview", projectId] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.administration.projects() }),
+      ]);
+      setTimeout(() => setAiToggleFeedback(null), 4000);
+    },
+    onError: (err: unknown) => {
+      setAiToggleFeedback(null);
+      setAiToggleError(err instanceof Error ? err.message : "Failed to update AI setting.");
+    },
+  });
+
   const overviewQuery = useQuery({
     queryKey: ["administration", "project-overview", projectId, { deptStartDate, deptEndDate, ledgerStartDate, ledgerEndDate }],
     enabled: Boolean(projectId),
     queryFn: async () => {
       const [projectRes, stockRes, departmentActivityRes, productionRes, ledgerRes, catalogRes, locationsRes] =
         await Promise.all([
-          administrationService.getProject(projectId).catch(() => ({ id: projectId, name: "Project", status: "ACTIVE" })),
+          administrationService.getProject(projectId).catch(() => ({ id: projectId, name: "Project", status: "ACTIVE" as const, aiFeatureEnabled: true })),
           reportsService.generateReport<any>("STOCK_BALANCE", {
             projectId,
           }).catch(() => ({ data: [], rowCount: 0 })),
@@ -418,6 +445,54 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
       />
 
       {/* Project Meta Banner */}
+      <Card className="border-slate-200/90 shadow-2xs">
+        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                Project Settings &amp; Access
+              </span>
+              <Badge variant={project.status === "INACTIVE" ? "neutral" : "success"} size="sm">
+                {project.status ?? "ACTIVE"}
+              </Badge>
+              <Badge
+                variant={project.aiFeatureEnabled === false ? "neutral" : "primary"}
+                size="sm"
+              >
+                {project.aiFeatureEnabled === false ? "AI Scanning: Disabled" : "AI Scanning: Enabled"}
+              </Badge>
+            </div>
+            <p className="text-xs text-slate-600">
+              Allow this project&apos;s Project Admin to use AI auto-fill for scanning bills and department indent slips.
+            </p>
+            {aiToggleFeedback && (
+              <p className="text-xs font-medium text-emerald-700">{aiToggleFeedback}</p>
+            )}
+            {aiToggleError && (
+              <p className="text-xs font-medium text-red-600">{aiToggleError}</p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <label className="inline-flex items-center gap-2.5 cursor-pointer select-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 hover:bg-slate-100/80 transition-colors">
+              <input
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                checked={project.aiFeatureEnabled !== false}
+                disabled={toggleAiAccessMutation.isPending}
+                onChange={(e) => toggleAiAccessMutation.mutate(e.target.checked)}
+              />
+              <span className="text-xs font-semibold text-slate-800">
+                {toggleAiAccessMutation.isPending
+                  ? "Saving..."
+                  : project.aiFeatureEnabled === false
+                  ? "Enable AI Feature"
+                  : "AI Feature Enabled"}
+              </span>
+            </label>
+          </div>
+        </CardContent>
+      </Card>
 
 
       {/* Sub-Tabs Navigation Bar */}

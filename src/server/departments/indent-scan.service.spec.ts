@@ -300,4 +300,20 @@ describe('IndentScanService (Physical Department Indent Scanning)', () => {
     expect(res.lines[0].suppliedQuantity).toBe(3);
     expect(res.lines[0].notes).toBe('Urgent');
   });
+
+  it('rejects PROJECT_ADMIN indent scan when project AI feature is disabled by Super Admin', async () => {
+    mockPrisma.systemSetting.findUnique.mockImplementation(async ({ where }: any) => {
+      if (where?.key === 'ai_project_access') {
+        return { valueJson: { byProjectId: { 'proj-1': false } } };
+      }
+      return null;
+    });
+
+    await expect(
+      indentScanService.scanIndent(
+        { extractedText: 'Department: Biochemistry\n1 Glucose Reagent 500ml 4 3 Bottle' },
+        projectAdmin,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
 });

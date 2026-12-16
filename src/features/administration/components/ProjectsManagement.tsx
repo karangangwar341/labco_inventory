@@ -21,6 +21,7 @@ type ProjectEdit = {
   id: string;
   name: string;
   status: 'ACTIVE' | 'INACTIVE';
+  aiFeatureEnabled: boolean;
 };
 
 export function ProjectsManagement() {
@@ -71,7 +72,7 @@ export function ProjectsManagement() {
   });
 
   const updateProject = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { name: string; status: 'ACTIVE' | 'INACTIVE' } }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: { name: string; status: 'ACTIVE' | 'INACTIVE'; aiFeatureEnabled: boolean } }) =>
       administrationService.updateProject(id, payload),
     ...mutationOptions,
   });
@@ -123,7 +124,14 @@ export function ProjectsManagement() {
     if (!editing) return;
     setActionError(null);
     updateProject.mutate(
-      { id: editing.id, payload: { name: editing.name.trim(), status: editing.status } },
+      {
+        id: editing.id,
+        payload: {
+          name: editing.name.trim(),
+          status: editing.status,
+          aiFeatureEnabled: editing.aiFeatureEnabled,
+        },
+      },
       {
         onSuccess: () => {
           setEditing(null);
@@ -401,10 +409,13 @@ export function ProjectsManagement() {
                   <div key={project.id} className="p-4 sm:p-5 hover:bg-slate-50/50 transition-colors space-y-3">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-sm font-semibold text-slate-900">{project.name}</h4>
                           <Badge variant={isInactive ? 'neutral' : 'success'} size="sm">
                             {project.status ?? 'ACTIVE'}
+                          </Badge>
+                          <Badge variant={project.aiFeatureEnabled === false ? 'neutral' : 'primary'} size="sm">
+                            {project.aiFeatureEnabled === false ? 'AI Off' : 'AI Enabled'}
                           </Badge>
                         </div>
                       </div>
@@ -428,7 +439,14 @@ export function ProjectsManagement() {
                         <Button
                           variant="secondary"
                           size="sm"
-                          onClick={() => setEditing({ id: project.id, name: project.name, status: project.status ?? 'ACTIVE' })}
+                          onClick={() =>
+                            setEditing({
+                              id: project.id,
+                              name: project.name,
+                              status: project.status ?? 'ACTIVE',
+                              aiFeatureEnabled: project.aiFeatureEnabled ?? true,
+                            })
+                          }
                           className="flex-initial justify-center"
                         >
                           Edit
@@ -504,6 +522,21 @@ export function ProjectsManagement() {
               <option value="ACTIVE">Active (In Service)</option>
               <option value="INACTIVE">Inactive (Archived)</option>
             </Select>
+
+            <label className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                checked={editing.aiFeatureEnabled}
+                onChange={(e) => setEditing({ ...editing, aiFeatureEnabled: e.target.checked })}
+              />
+              <div>
+                <div className="text-xs font-semibold text-slate-800">Enable AI Bill &amp; Indent Scanning</div>
+                <div className="text-[11px] text-slate-500">
+                  Allows this project&apos;s admin to use AI auto-fill for stock requests and department indent slips.
+                </div>
+              </div>
+            </label>
 
             <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
               <Button type="button" variant="secondary" onClick={() => setEditing(null)}>

@@ -53,13 +53,44 @@ paths:
         "200": { description: Current user profile and bounded product, category, and permitted location references }
   /projects:
     get:
-      summary: List projects within caller scope.
+      summary: List projects within caller scope (includes per-project aiFeatureEnabled flag).
       responses:
         "200": { description: Project list }
     post:
       summary: Create a project; Super Admin only.
       responses:
         "201": { description: Project created }
+  /projects/{id}:
+    get:
+      summary: Get project profile details including aiFeatureEnabled flag within caller scope.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Project details }
+        "403": { description: Access denied }
+    patch:
+      summary: Update project name, operational status, or per-project AI scanning access (aiFeatureEnabled); Super Admin only.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                status: { type: string, enum: [ACTIVE, INACTIVE] }
+                aiFeatureEnabled: { type: boolean }
+      responses:
+        "200": { description: Project updated }
+        "403": { description: Super Admin only }
   /warehouses:
     get:
       summary: List warehouses within caller scope (Super Admin sees all; Store Admin sees all assigned warehouses).
@@ -326,7 +357,7 @@ paths:
       responses:
         "200": { description: Extracted bill items with AI-selected product/unit, per-warehouse availability, suggested location, and Top-5 candidate matches }
         "400": { description: Missing extractable bill content or incompatible location scope }
-        "403": { description: Location outside caller's authorized scope }
+        "403": { description: Location outside caller's authorized scope or AI scanning disabled for the project }
   /stock-requests/{requestId}/submit:
     post:
       summary: Validate and submit request; reserve stock when applicable.
@@ -411,7 +442,7 @@ paths:
       responses:
         "200": { description: Indent line suggestions with department, indentNumber, requestedQuantity, suppliedQuantity, and available store stock }
         "400": { description: Missing upload content or invalid project scope }
-        "403": { description: Project Admin or Super Admin only; cross-project access forbidden }
+        "403": { description: Project Admin or Super Admin only; cross-project access forbidden; or AI scanning disabled for the project }
   /departments/issues/draft:
     post:
       summary: Get or create the Project Admin's single open daily department issue draft for their project.

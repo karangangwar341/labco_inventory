@@ -80,6 +80,7 @@ export function DepartmentsView() {
   const [pendingNewIndent, setPendingNewIndent] = useState<{ indentNumber: string; departmentId: string } | null>(null);
 
   // Physical Indent Form Scanner Modal State
+  const canUseAiScanner = role === 'SUPER_ADMIN' || (role === 'PROJECT_ADMIN' && user?.aiFeatureEnabled !== false);
   const [isIndentScannerOpen, setIsIndentScannerOpen] = useState(false);
   const [isApplyingScannedIndent, setIsApplyingScannedIndent] = useState(false);
 
@@ -755,17 +756,19 @@ export function DepartmentsView() {
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {activeTab === 'ISSUES' && (role === 'PROJECT_ADMIN' || role === 'SUPER_ADMIN') && (
               <div className="flex flex-wrap flex-1 sm:flex-none items-center gap-2 w-full sm:w-auto">
-                <Button
-                  variant="secondary"
-                  className="flex-1 sm:flex-none text-xs font-semibold"
-                  disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setIsIndentScannerOpen(true);
-                  }}
-                >
-                  Upload Indent Slip (Auto-Fill)
-                </Button>
+                {canUseAiScanner && (
+                  <Button
+                    variant="secondary"
+                    className="flex-1 sm:flex-none text-xs font-semibold"
+                    disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
+                    onClick={() => {
+                      setErrorMsg(null);
+                      setIsIndentScannerOpen(true);
+                    }}
+                  >
+                    Upload Indent Slip (Auto-Fill)
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   className="flex-1 sm:flex-none text-xs font-semibold"
@@ -924,18 +927,20 @@ export function DepartmentsView() {
               <CardHeader
                 action={
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      className="text-xs font-semibold"
-                      disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
-                      onClick={() => {
-                        setErrorMsg(null);
-                        setIsIndentScannerOpen(true);
-                      }}
-                    >
-                      Upload Indent Slip
-                    </Button>
+                    {canUseAiScanner && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="text-xs font-semibold"
+                        disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setIsIndentScannerOpen(true);
+                        }}
+                      >
+                        Upload Indent Slip
+                      </Button>
+                    )}
                     <Button
                       variant="secondary"
                       size="sm"
@@ -1076,17 +1081,19 @@ export function DepartmentsView() {
                       Each department has its own physical indent form. Start an indent sheet for a department below to begin entering items row-by-row without popup modals.
                     </p>
                     <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={!activeDepartments.length}
-                        onClick={() => {
-                          setErrorMsg(null);
-                          setIsIndentScannerOpen(true);
-                        }}
-                      >
-                        Upload Physical Indent Slip
-                      </Button>
+                      {canUseAiScanner && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={!activeDepartments.length}
+                          onClick={() => {
+                            setErrorMsg(null);
+                            setIsIndentScannerOpen(true);
+                          }}
+                        >
+                          Upload Physical Indent Slip
+                        </Button>
+                      )}
                       <Button
                         variant="primary"
                         size="sm"
@@ -1730,16 +1737,18 @@ export function DepartmentsView() {
       )}
 
       {/* Physical Indent Form Auto-Fill Scanner */}
-      <IndentScannerModal
-        isOpen={isIndentScannerOpen}
-        onClose={() => setIsIndentScannerOpen(false)}
-        projectId={issueDraftQuery.data?.projectId || user?.projectId || undefined}
-        departments={activeDepartments}
-        products={catalogProducts}
-        balances={balances}
-        isApplying={isApplyingScannedIndent}
-        onApply={handleApplyScannedIndent}
-      />
+      {canUseAiScanner && (
+        <IndentScannerModal
+          isOpen={isIndentScannerOpen}
+          onClose={() => setIsIndentScannerOpen(false)}
+          projectId={issueDraftQuery.data?.projectId || user?.projectId || undefined}
+          departments={activeDepartments}
+          products={catalogProducts}
+          balances={balances}
+          isApplying={isApplyingScannedIndent}
+          onApply={handleApplyScannedIndent}
+        />
+      )}
 
       {/* New Department Registration Modal */}
       <Modal

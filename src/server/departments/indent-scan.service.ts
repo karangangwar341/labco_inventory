@@ -269,6 +269,13 @@ export class IndentScanService {
 
     const projectId = await this.resolveTargetProjectId(user, dto.projectId);
 
+    const projectAiEnabled = await this.aiSettingsService.isProjectAiEnabled(projectId);
+    if (!projectAiEnabled) {
+      throw new ForbiddenException(
+        'AI scanning is disabled for this project by Super Admin',
+      );
+    }
+
     const [config, activeDepts, projectLocation] = await Promise.all([
       this.aiSettingsService.getRuntimeConfig(),
       this.prisma.department.findMany({

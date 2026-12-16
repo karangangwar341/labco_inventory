@@ -39,6 +39,7 @@ export interface ScopedCatalogProduct {
 }
 
 export interface ScopedCatalogContext {
+  scopedProjectId?: string | null;
   targetLocations: Array<{
     id: string;
     name: string;
@@ -256,6 +257,7 @@ export class CatalogMatcherService {
       }));
     }
 
+    let scopedProjectId: string | null = null;
     let whereClause: Prisma.ProductWhereInput = { status: ProductStatus.APPROVED };
 
     if (user.role === UserRole.STORE_ADMIN) {
@@ -299,6 +301,7 @@ export class CatalogMatcherService {
       if (!dbUser?.projectId) {
         throw new ForbiddenException('Project Admin must belong to a project');
       }
+      scopedProjectId = dbUser.projectId;
       if (targetLocations.length > 1) {
         throw new ForbiddenException('Project Admins cannot scan across multiple locations');
       }
@@ -337,6 +340,7 @@ export class CatalogMatcherService {
         if (projectIds.length > 1) {
           throw new BadRequestException('Cannot combine multiple projects in the same scan');
         }
+        scopedProjectId = projectIds[0] ?? null;
         whereClause = {
           status: ProductStatus.APPROVED,
           OR: [
@@ -444,6 +448,7 @@ export class CatalogMatcherService {
         : allProducts;
 
     return {
+      scopedProjectId,
       targetLocations,
       allProducts,
       aiEligibleProducts,
