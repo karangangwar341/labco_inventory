@@ -13,14 +13,38 @@ import { queryKeys } from '../../../lib/query/query-keys';
 import { apiClient } from '../../../lib/api/client';
 import { endpoints } from '../../../lib/api/endpoints';
 
+type AiProviderPreference = 'AUTO' | 'GEMINI' | 'OPENAI' | 'OPENROUTER' | 'LOCAL';
+
 interface AiSettingsResponse {
   enabled: boolean;
+  providerPreference: AiProviderPreference;
+  textOnlyOcrMode: boolean;
   model: string;
   rerankModel: string;
   hasApiKey: boolean;
   apiKeyMasked: string | null;
   hasEnvFallback: boolean;
+  geminiModel: string;
+  hasGeminiKey: boolean;
+  geminiKeyMasked: string | null;
+  hasGeminiEnvFallback: boolean;
+  openaiModel: string;
+  hasOpenaiKey: boolean;
+  openaiKeyMasked: string | null;
+  hasOpenaiEnvFallback: boolean;
 }
+
+const GEMINI_PRESETS = [
+  { value: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash (Fast & Direct PDF/Image)' },
+  { value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro (Complex Invoices)' },
+  { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+];
+
+const OPENAI_PRESETS = [
+  { value: 'gpt-4.1-mini', label: 'GPT-4.1 Mini (Recommended · Lowest Tokens)' },
+  { value: 'gpt-4o-mini', label: 'GPT-4o Mini (Low Cost, High Displayed Image Token Counter)' },
+  { value: 'gpt-4o', label: 'GPT-4o (High Accuracy)' },
+];
 
 const OPENROUTER_VISION_PRESETS = [
   { value: 'openrouter/free', label: 'OpenRouter Free Auto-Router (Fastest)' },
@@ -74,12 +98,18 @@ export function SystemSettingsForm() {
   const [draft, setDraft] = useState(DEFAULT_SETTINGS);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // OpenRouter AI Bill Scanning settings state
+  // AI Bill Scanning settings state (Gemini / ChatGPT / OpenRouter)
   const aiSettingsQuery = useQuery({
     queryKey: ['admin', 'ai-settings'],
     queryFn: () => apiClient.get<AiSettingsResponse>(endpoints.admin.aiSettings()),
   });
   const [aiEnabled, setAiEnabled] = useState(true);
+  const [providerPreference, setProviderPreference] = useState<AiProviderPreference>('AUTO');
+  const [textOnlyOcrMode, setTextOnlyOcrMode] = useState(false);
+  const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
+  const [geminiKeyInput, setGeminiKeyInput] = useState('');
+  const [openaiModel, setOpenaiModel] = useState('gpt-4.1-mini');
+  const [openaiKeyInput, setOpenaiKeyInput] = useState('');
   const [aiModel, setAiModel] = useState('openrouter/free');
   const [aiRerankModel, setAiRerankModel] = useState('openrouter/free');
   const [aiApiKeyInput, setAiApiKeyInput] = useState('');
@@ -90,6 +120,10 @@ export function SystemSettingsForm() {
   useEffect(() => {
     if (aiSettingsQuery.data) {
       setAiEnabled(aiSettingsQuery.data.enabled);
+      setProviderPreference(aiSettingsQuery.data.providerPreference || 'AUTO');
+      setTextOnlyOcrMode(Boolean(aiSettingsQuery.data.textOnlyOcrMode));
+      setGeminiModel(aiSettingsQuery.data.geminiModel || 'gemini-2.5-flash');
+      setOpenaiModel(aiSettingsQuery.data.openaiModel || 'gpt-4.1-mini');
       setAiModel(aiSettingsQuery.data.model);
       setAiRerankModel(aiSettingsQuery.data.rerankModel);
     }
@@ -98,15 +132,25 @@ export function SystemSettingsForm() {
   const saveAiMutation = useMutation({
     mutationFn: (payload: {
       enabled?: boolean;
+      providerPreference?: AiProviderPreference;
+      textOnlyOcrMode?: boolean;
       model?: string;
       rerankModel?: string;
       apiKey?: string;
       clearApiKey?: boolean;
+      geminiModel?: string;
+      geminiApiKey?: string;
+      clearGeminiApiKey?: boolean;
+      openaiModel?: string;
+      openaiApiKey?: string;
+      clearOpenaiApiKey?: boolean;
     }) => apiClient.patch<AiSettingsResponse>(endpoints.admin.aiSettings(), payload),
     onSuccess: async (updated) => {
       setAiApiKeyInput('');
+      setGeminiKeyInput('');
+      setOpenaiKeyInput('');
       setAiError(null);
-      setAiNotice('OpenRouter AI settings saved.');
+      setAiNotice('AI bill scanning settings saved.');
       setAiTestResult(null);
       queryClient.setQueryData(['admin', 'ai-settings'], updated);
     },
@@ -117,10 +161,14 @@ export function SystemSettingsForm() {
   });
 
   const testAiMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (params: {
+      provider: 'gemini' | 'openai' | 'openrouter';
+      apiKey?: string;
+      model?: string;
+    }) =>
       apiClient.post<{ ok: boolean; message: string; label?: string }>(
         endpoints.admin.testAiSettings(),
-        aiApiKeyInput.trim() ? { apiKey: aiApiKeyInput.trim() } : {},
+        params,
       ),
     onSuccess: (res) => {
       setAiTestResult({
@@ -234,34 +282,44 @@ export function SystemSettingsForm() {
         <div className="flex justify-end"><Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Saving...' : 'Save settings'}</Button></div>
       </form>
 
-      {/* OpenRouter Free AI Bill Scanning Configuration */}
+      {/* AI Bill & Invoice Scanning Configuration (Gemini / ChatGPT / OpenRouter) */}
       <section className="space-y-4 rounded-xl border border-[#dbe3ee] bg-white p-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-[#172033]">AI Bill &amp; Invoice Scanning (OpenRouter)</h2>
+            <h2 className="text-base font-semibold text-[#172033]">AI Bill &amp; Invoice Scanning (Gemini, ChatGPT &amp; OpenRouter)</h2>
             <p className="mt-1 text-sm text-[#5b6678]">
-              Configure an OpenRouter API key (free-tier models supported) to scan PDF/image bills and select exact catalog products from Top-5 fuzzy matches. Falls back to local browser OCR if unconfigured.
+              Configure Google Gemini, OpenAI (ChatGPT), or OpenRouter to read PDFs and bill images directly and match against the caller&apos;s authorized catalog. By default (Auto), Gemini is used whenever a Gemini key is configured; otherwise it falls back to ChatGPT/OpenRouter and then local OCR + fuzzy matching.
             </p>
           </div>
           {aiSettingsQuery.data && (
             <span
               className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium shrink-0 ${
-                aiSettingsQuery.data.hasApiKey || aiSettingsQuery.data.hasEnvFallback
+                aiSettingsQuery.data.hasGeminiKey ||
+                aiSettingsQuery.data.hasGeminiEnvFallback ||
+                aiSettingsQuery.data.hasOpenaiKey ||
+                aiSettingsQuery.data.hasOpenaiEnvFallback ||
+                aiSettingsQuery.data.hasApiKey ||
+                aiSettingsQuery.data.hasEnvFallback
                   ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                   : 'bg-slate-100 text-slate-600 border border-slate-200'
               }`}
             >
-              {aiSettingsQuery.data.hasApiKey
-                ? `Key Saved (${aiSettingsQuery.data.apiKeyMasked})`
-                : aiSettingsQuery.data.hasEnvFallback
-                  ? 'Using Env Key'
-                  : 'No Key (Local OCR Fallback)'}
+              {aiSettingsQuery.data.hasGeminiKey || aiSettingsQuery.data.hasGeminiEnvFallback
+                ? 'Gemini Ready'
+                : aiSettingsQuery.data.hasOpenaiKey || aiSettingsQuery.data.hasOpenaiEnvFallback
+                  ? 'ChatGPT Ready'
+                  : aiSettingsQuery.data.hasApiKey || aiSettingsQuery.data.hasEnvFallback
+                    ? 'OpenRouter Ready'
+                    : 'Local OCR Fallback'}
             </span>
           )}
         </div>
 
         {aiNotice && <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] p-3 text-xs text-[#18794e]">{aiNotice}</div>}
         {aiError && <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] p-3 text-xs text-[#b42318]">{aiError}</div>}
+        <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
+          <span className="font-semibold">Security:</span> Saved API keys are encrypted server-side with AES-256-GCM, write-only (never sent back to the browser or stored in browser storage), redacted from backup exports, and restricted to Super Admins. For zero-browser exposure, set <code className="font-mono">GEMINI_API_KEY</code>, <code className="font-mono">OPENAI_API_KEY</code>, or <code className="font-mono">OPENROUTER_API_KEY</code> directly in your server environment variables.
+        </div>
         {aiTestResult && (
           <div
             role="status"
@@ -275,97 +333,333 @@ export function SystemSettingsForm() {
           </div>
         )}
 
-        <label className="flex items-center gap-2.5 text-sm font-medium text-[#172033] cursor-pointer">
-          <input
-            type="checkbox"
-            checked={aiEnabled}
-            onChange={(e) => setAiEnabled(e.target.checked)}
-            className="rounded border-slate-300 text-blue-600 h-4 w-4"
-          />
-          Enable OpenRouter AI for bill/invoice scanning &amp; Top-5 product selection
-        </label>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              OpenRouter API Key {aiSettingsQuery.data?.hasApiKey ? '(leave blank to keep existing key)' : ''}
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2">
+        <div className="grid gap-4 sm:grid-cols-2 items-start rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+          <div className="space-y-2.5">
+            <label className="flex items-center gap-2.5 text-sm font-medium text-[#172033] cursor-pointer">
               <input
-                type="password"
-                autoComplete="off"
-                value={aiApiKeyInput}
-                onChange={(e) => setAiApiKeyInput(e.target.value)}
-                placeholder={aiSettingsQuery.data?.hasApiKey ? `Saved: ${aiSettingsQuery.data.apiKeyMasked}` : 'sk-or-v1-...'}
-                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                type="checkbox"
+                checked={aiEnabled}
+                onChange={(e) => setAiEnabled(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 h-4 w-4"
               />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={testAiMutation.isPending}
-                onClick={() => {
-                  setAiTestResult(null);
-                  testAiMutation.mutate();
-                }}
-              >
-                {testAiMutation.isPending ? 'Testing...' : 'Test Key'}
-              </Button>
-              {aiSettingsQuery.data?.hasApiKey && (
+              Enable AI bill &amp; invoice scanning
+            </label>
+
+            <label className="flex items-start gap-2.5 text-xs font-medium text-[#172033] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={textOnlyOcrMode}
+                onChange={(e) => setTextOnlyOcrMode(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
+              />
+              <div>
+                <span>Text-Only OCR Mode (Save Tokens — No Image Sent)</span>
+                <p className="text-[11px] font-normal text-slate-500 mt-0.5">
+                  Extracts text locally in the browser (PDF text / Tesseract OCR) and sends only text to ChatGPT/Gemini (~2,500–3,500 tokens, zero image tokens).
+                </p>
+              </div>
+            </label>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Active Provider Strategy
+            </label>
+            <select
+              value={providerPreference}
+              onChange={(e) => setProviderPreference(e.target.value as AiProviderPreference)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium bg-white focus:border-blue-500 focus:outline-none"
+            >
+              <option value="AUTO">Auto: Use Gemini if key present → ChatGPT → OpenRouter → Local OCR</option>
+              <option value="GEMINI">Prefer Google Gemini (fallback to OpenRouter/Local)</option>
+              <option value="OPENAI">Prefer OpenAI / ChatGPT (fallback to Gemini/OpenRouter/Local)</option>
+              <option value="OPENROUTER">Prefer OpenRouter (fallback to Local OCR)</option>
+              <option value="LOCAL">Local OCR &amp; Fuzzy Matching Only (Disable External AI)</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Option 1: Google Gemini & ChatGPT Direct Native PDF/Image Providers */}
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Google Gemini */}
+          <div className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-white">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">Google Gemini (Native PDF &amp; Image)</h3>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {aiSettingsQuery.data?.hasGeminiKey
+                  ? `Saved (${aiSettingsQuery.data.geminiKeyMasked})`
+                  : aiSettingsQuery.data?.hasGeminiEnvFallback
+                    ? 'Using Env Key'
+                    : 'Not Configured'}
+              </span>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Gemini API Key {aiSettingsQuery.data?.hasGeminiKey ? '(leave blank to keep existing)' : ''}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  name="gemini_api_key_writeonly"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  value={geminiKeyInput}
+                  onChange={(e) => setGeminiKeyInput(e.target.value)}
+                  placeholder={aiSettingsQuery.data?.hasGeminiKey ? `Saved: ${aiSettingsQuery.data.geminiKeyMasked}` : 'AIza...'}
+                  className="flex-1 min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                />
                 <Button
                   type="button"
-                  variant="danger"
+                  variant="secondary"
                   size="sm"
-                  disabled={saveAiMutation.isPending}
-                  onClick={() => saveAiMutation.mutate({ clearApiKey: true })}
+                  disabled={testAiMutation.isPending}
+                  onClick={() => {
+                    setAiTestResult(null);
+                    testAiMutation.mutate({
+                      provider: 'gemini',
+                      ...(geminiKeyInput.trim() ? { apiKey: geminiKeyInput.trim() } : {}),
+                      model: geminiModel,
+                    });
+                  }}
                 >
-                  Clear Key
+                  Test
                 </Button>
-              )}
+                {aiSettingsQuery.data?.hasGeminiKey && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={saveAiMutation.isPending}
+                    onClick={() => saveAiMutation.mutate({ clearGeminiApiKey: true })}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Gemini Model</label>
+              <select
+                value={GEMINI_PRESETS.some((p) => p.value === geminiModel) ? geminiModel : '__custom__'}
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') setGeminiModel(e.target.value);
+                }}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none mb-1.5"
+              >
+                {GEMINI_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
+                <option value="__custom__">Custom Gemini Model</option>
+              </select>
+              <input
+                type="text"
+                value={geminiModel}
+                onChange={(e) => setGeminiModel(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono focus:border-blue-500 focus:outline-none"
+              />
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Primary Vision / Extraction Model
-            </label>
-            <select
-              value={OPENROUTER_VISION_PRESETS.some((p) => p.value === aiModel) ? aiModel : '__custom__'}
-              onChange={(e) => {
-                if (e.target.value !== '__custom__') setAiModel(e.target.value);
-              }}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-blue-500 focus:outline-none mb-1.5"
-            >
-              {OPENROUTER_VISION_PRESETS.map((preset) => (
-                <option key={preset.value} value={preset.value}>
-                  {preset.label}
-                </option>
-              ))}
-              <option value="__custom__">Custom OpenRouter Model ID</option>
-            </select>
-            <input
-              type="text"
-              value={aiModel}
-              onChange={(e) => setAiModel(e.target.value)}
-              placeholder="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
-              className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-mono focus:border-blue-500 focus:outline-none"
-            />
+          {/* OpenAI / ChatGPT */}
+          <div className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-white">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-slate-900">OpenAI / ChatGPT (Native PDF &amp; Image)</h3>
+              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                {aiSettingsQuery.data?.hasOpenaiKey
+                  ? `Saved (${aiSettingsQuery.data.openaiKeyMasked})`
+                  : aiSettingsQuery.data?.hasOpenaiEnvFallback
+                    ? 'Using Env Key'
+                    : 'Not Configured'}
+              </span>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                OpenAI API Key {aiSettingsQuery.data?.hasOpenaiKey ? '(leave blank to keep existing)' : ''}
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  name="openai_api_key_writeonly"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  value={openaiKeyInput}
+                  onChange={(e) => setOpenaiKeyInput(e.target.value)}
+                  placeholder={aiSettingsQuery.data?.hasOpenaiKey ? `Saved: ${aiSettingsQuery.data.openaiKeyMasked}` : 'sk-...'}
+                  className="flex-1 min-w-0 rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={testAiMutation.isPending}
+                  onClick={() => {
+                    setAiTestResult(null);
+                    testAiMutation.mutate({
+                      provider: 'openai',
+                      ...(openaiKeyInput.trim() ? { apiKey: openaiKeyInput.trim() } : {}),
+                      model: openaiModel,
+                    });
+                  }}
+                >
+                  Test
+                </Button>
+                {aiSettingsQuery.data?.hasOpenaiKey && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={saveAiMutation.isPending}
+                    onClick={() => saveAiMutation.mutate({ clearOpenaiApiKey: true })}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">ChatGPT Model</label>
+              <select
+                value={OPENAI_PRESETS.some((p) => p.value === openaiModel) ? openaiModel : '__custom__'}
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') setOpenaiModel(e.target.value);
+                }}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none mb-1.5"
+              >
+                {OPENAI_PRESETS.map((p) => (
+                  <option key={p.value} value={p.value}>{p.label}</option>
+                ))}
+                <option value="__custom__">Custom OpenAI Model</option>
+              </select>
+              <input
+                type="text"
+                value={openaiModel}
+                onChange={(e) => setOpenaiModel(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono focus:border-blue-500 focus:outline-none"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Tip: OpenAI applies a 33× token multiplier on <span className="font-mono">gpt-4o-mini</span> images (~14k–25k tokens/bill); choose <span className="font-mono">gpt-4.1-mini</span> or Gemini 2.5 Flash (~3k–5k tokens/bill).
+              </p>
+              {openaiModel === 'gpt-4o-mini' && (
+                <p className="text-[11px] text-amber-700 font-medium mt-1">
+                  Currently set to gpt-4o-mini (high image token multiplier). Switch to gpt-4.1-mini above and click Save AI Settings to cut token count by ~4–5×.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Option 2: OpenRouter */}
+        <div className="rounded-xl border border-slate-200 p-3.5 space-y-3 bg-white">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900">OpenRouter (Fallback / Free-Tier Router)</h3>
+            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+              {aiSettingsQuery.data?.hasApiKey
+                ? `Saved (${aiSettingsQuery.data.apiKeyMasked})`
+                : aiSettingsQuery.data?.hasEnvFallback
+                  ? 'Using Env Key'
+                  : 'Not Configured'}
+            </span>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Top-5 Selection / Rerank Model
-            </label>
-            <input
-              type="text"
-              value={aiRerankModel}
-              onChange={(e) => setAiRerankModel(e.target.value)}
-              placeholder="nvidia/nemotron-3-ultra-550b-a55b:free"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
-            />
-            <p className="text-[11px] text-slate-500 mt-1">
-              Text model used in Pass 2 to choose the exact product &amp; unit from the Top-5 fuzzy shortlist.
-            </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                OpenRouter API Key {aiSettingsQuery.data?.hasApiKey ? '(leave blank to keep existing key)' : ''}
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="password"
+                  name="openrouter_api_key_writeonly"
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  value={aiApiKeyInput}
+                  onChange={(e) => setAiApiKeyInput(e.target.value)}
+                  placeholder={aiSettingsQuery.data?.hasApiKey ? `Saved: ${aiSettingsQuery.data.apiKeyMasked}` : 'sk-or-v1-...'}
+                  className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={testAiMutation.isPending}
+                  onClick={() => {
+                    setAiTestResult(null);
+                    testAiMutation.mutate({
+                      provider: 'openrouter',
+                      ...(aiApiKeyInput.trim() ? { apiKey: aiApiKeyInput.trim() } : {}),
+                    });
+                  }}
+                >
+                  {testAiMutation.isPending ? 'Testing...' : 'Test Key'}
+                </Button>
+                {aiSettingsQuery.data?.hasApiKey && (
+                  <Button
+                    type="button"
+                    variant="danger"
+                    size="sm"
+                    disabled={saveAiMutation.isPending}
+                    onClick={() => saveAiMutation.mutate({ clearApiKey: true })}
+                  >
+                    Clear Key
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Primary Vision / Extraction Model
+              </label>
+              <select
+                value={OPENROUTER_VISION_PRESETS.some((p) => p.value === aiModel) ? aiModel : '__custom__'}
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') setAiModel(e.target.value);
+                }}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-blue-500 focus:outline-none mb-1.5"
+              >
+                {OPENROUTER_VISION_PRESETS.map((preset) => (
+                  <option key={preset.value} value={preset.value}>
+                    {preset.label}
+                  </option>
+                ))}
+                <option value="__custom__">Custom OpenRouter Model ID</option>
+              </select>
+              <input
+                type="text"
+                value={aiModel}
+                onChange={(e) => setAiModel(e.target.value)}
+                placeholder="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+                className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-mono focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Fallback Rerank Model (for &gt;450 products)
+              </label>
+              <input
+                type="text"
+                value={aiRerankModel}
+                onChange={(e) => setAiRerankModel(e.target.value)}
+                placeholder="nvidia/nemotron-3-ultra-550b-a55b:free"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono focus:border-blue-500 focus:outline-none"
+              />
+              <p className="text-[11px] text-slate-500 mt-1">
+                Used only when the catalog exceeds 450 products and falls back to fuzzy shortlist reranking.
+              </p>
+            </div>
           </div>
         </div>
 
@@ -376,8 +670,14 @@ export function SystemSettingsForm() {
             onClick={() =>
               saveAiMutation.mutate({
                 enabled: aiEnabled,
+                providerPreference,
+                textOnlyOcrMode,
+                geminiModel,
+                openaiModel,
                 model: aiModel,
                 rerankModel: aiRerankModel,
+                ...(geminiKeyInput.trim() ? { geminiApiKey: geminiKeyInput.trim() } : {}),
+                ...(openaiKeyInput.trim() ? { openaiApiKey: openaiKeyInput.trim() } : {}),
                 ...(aiApiKeyInput.trim() ? { apiKey: aiApiKeyInput.trim() } : {}),
               })
             }

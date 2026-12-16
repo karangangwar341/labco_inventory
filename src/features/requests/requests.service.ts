@@ -83,6 +83,7 @@ export const requestsService = {
   },
 
   scanBill: async (payload: {
+    files?: Array<{ mimeType: string; dataUrl: string; filename?: string }>;
     images?: string[];
     extractedText?: string;
     tokens?: Array<{ text: string; x: number; y: number; width?: number; height?: number; page?: number }>;
@@ -94,14 +95,22 @@ export const requestsService = {
     }>;
     direction?: 'STOCK_IN' | 'STOCK_OUT';
     locationId?: string;
+    locationIds?: string[];
   }) => {
     return apiClient.post<{
-      provider: 'openrouter' | 'local-fallback';
+      provider: 'gemini' | 'openai' | 'openrouter' | 'local-fallback';
       model: string;
       rerankApplied: boolean;
+      directFullCatalog: boolean;
       needsClientOcr: boolean;
+      needsRenderedPdfImages: boolean;
       invoiceReference: string | null;
       totalLinesParsed: number;
+      tokenUsage?: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+      };
       lines: Array<{
         lineIndex: number;
         rawName: string;
@@ -115,6 +124,13 @@ export const requestsService = {
         selectedCategoryLabel: string | null;
         selectedUnitId: string | null;
         selectedUnitName: string | null;
+        suggestedLocationId: string | null;
+        stockByLocation: Array<{
+          locationId: string;
+          locationName: string;
+          availableQty: number;
+          hasBalanceRecord?: boolean;
+        }>;
         confidence: number;
         matchType: 'AI_SELECTED' | 'EXACT' | 'NEAREST' | 'UNMATCHED';
         selectionReason: string | null;
@@ -137,6 +153,12 @@ export const requestsService = {
             conversionToBase: number;
           }>;
           availableQty?: number;
+          stockByLocation?: Array<{
+            locationId: string;
+            locationName: string;
+            availableQty: number;
+            hasBalanceRecord?: boolean;
+          }>;
         }>;
       }>;
     }>(endpoints.stockRequests.scanBill(), payload);

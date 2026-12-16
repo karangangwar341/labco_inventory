@@ -1,5 +1,13 @@
-import { Injectable, ForbiddenException } from '@nestjs/common';
-import { CatalogScope, ProductStatus, UserRole, Prisma } from '@prisma/client';
+import { Injectable, ForbiddenException, BadRequestException } from '@nestjs/common';
+import {
+  CatalogScope,
+  LocationType,
+  OrganizationStatus,
+  ProductKind,
+  ProductStatus,
+  UserRole,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import type { ParsedBillItem } from './bill-table-parser.service';
@@ -9,6 +17,37 @@ export interface CatalogCandidateUnit {
   unitName: string;
   isBaseUnit: boolean;
   conversionToBase: number;
+}
+
+export interface LocationStockAvailability {
+  locationId: string;
+  locationName: string;
+  availableQty: number;
+  hasBalanceRecord?: boolean;
+}
+
+export interface ScopedCatalogProduct {
+  productId: string;
+  productName: string;
+  brand: string | null;
+  categoryId: string;
+  subcategoryId: string | null;
+  categoryLabel: string;
+  units: CatalogCandidateUnit[];
+  availableQty?: number;
+  stockByLocation?: LocationStockAvailability[];
+}
+
+export interface ScopedCatalogContext {
+  targetLocations: Array<{
+    id: string;
+    name: string;
+    locationType: LocationType;
+    warehouseId: string | null;
+    projectId: string | null;
+  }>;
+  allProducts: ScopedCatalogProduct[];
+  aiEligibleProducts: ScopedCatalogProduct[];
 }
 
 export interface CatalogCandidate {
@@ -24,6 +63,7 @@ export interface CatalogCandidate {
   matchedUnitName: string | null;
   units: CatalogCandidateUnit[];
   availableQty?: number;
+  stockByLocation?: LocationStockAvailability[];
 }
 
 export interface ItemWithTopCandidates {
@@ -177,22 +217,79 @@ export class CatalogMatcherService {
     return { unitId: baseUnit.unitId, unitName: baseUnit.unitName };
   }
 
-  async findTopCandidatesForItems(params: {
-    items: ParsedBillItem[];
+  async getScopedCatalogContext(params: {
     user: AuthenticatedUser;
     direction?: 'STOCK_IN' | 'STOCK_OUT';
     locationId?: string;
-    topK?: number;
-  }): Promise<ItemWithTopCandidates[]> {
-    const topK = params.topK ?? 5;
-    const { user, items, direction, locationId } = params;
+    locationIds?: string[];
+  }): Promise<ScopedCatalogContext> {
+    const { user, direction, locationId, locationIds } = params;
+    const requestedLocationIds = Array.from(
+      new Set(
+        [...(locationIds || []), ...(locationId ? [locationId] : [])]
+          .map((id) => id.trim())
+          .filter(Boolean),
+      ),
+    );
+
+    let targetLocations: ScopedCatalogContext['targetLocations'] = [];
+
+    if (requestedLocationIds.length > 0 && this.prisma.stockLocation?.findMany) {
+      const locs = await this.prisma.stockLocation.findMany({
+        where: { id: { in: requestedLocationIds } },
+        include: {
+          warehouse: { select: { id: true, name: true, status: true, storeAdminId: true } },
+          project: { select: { id: true, name: true, status: true } },
+        },
+      });
+
+      if (locs.length !== requestedLocationIds.length) {
+        throw new BadRequestException('One or more selected stock locations were not found');
+      }
+
+      targetLocations = locs.map((l) => ({
+        id: l.id,
+        name: l.warehouse?.name || l.project?.name || 'Stock Location',
+        locationType: l.locationType,
+        warehouseId: l.warehouseId,
+        projectId: l.projectId,
+      }));
+    }
 
     let whereClause: Prisma.ProductWhereInput = { status: ProductStatus.APPROVED };
 
     if (user.role === UserRole.STORE_ADMIN) {
+      if (targetLocations.some((l) => l.locationType !== LocationType.WAREHOUSE)) {
+        throw new ForbiddenException('Store Admins can only scan bills for assigned warehouses');
+      }
+      if (targetLocations.length > 0 && this.prisma.warehouse?.findMany) {
+        const assigned = await this.prisma.warehouse.findMany({
+          where: {
+            status: OrganizationStatus.ACTIVE,
+            OR: [
+              { storeAdminId: user.id },
+              ...(user.warehouseId ? [{ id: user.warehouseId, storeAdminId: null }] : []),
+            ],
+          },
+          select: { id: true },
+        });
+        const assignedIds = new Set(assigned.map((w) => w.id));
+        if (assignedIds.size === 0 && user.warehouseId) {
+          assignedIds.add(user.warehouseId);
+        }
+        const unauthorized = targetLocations.find(
+          (l) => !l.warehouseId || !assignedIds.has(l.warehouseId),
+        );
+        if (unauthorized) {
+          throw new ForbiddenException(
+            `You are not assigned to warehouse "${unauthorized.name}"`,
+          );
+        }
+      }
       whereClause = {
         status: ProductStatus.APPROVED,
         ownerScope: CatalogScope.COMPANY,
+        kind: ProductKind.RAW_MATERIAL,
       };
     } else if (user.role === UserRole.PROJECT_ADMIN) {
       const dbUser = await this.prisma.user.findUnique({
@@ -202,6 +299,16 @@ export class CatalogMatcherService {
       if (!dbUser?.projectId) {
         throw new ForbiddenException('Project Admin must belong to a project');
       }
+      if (targetLocations.length > 1) {
+        throw new ForbiddenException('Project Admins cannot scan across multiple locations');
+      }
+      if (
+        targetLocations.length === 1 &&
+        (targetLocations[0].locationType !== LocationType.PROJECT ||
+          targetLocations[0].projectId !== dbUser.projectId)
+      ) {
+        throw new ForbiddenException('Project Admins can only scan bills for their own project');
+      }
       whereClause = {
         status: ProductStatus.APPROVED,
         OR: [
@@ -209,6 +316,35 @@ export class CatalogMatcherService {
           { ownerScope: CatalogScope.PROJECT, projectId: dbUser.projectId },
         ],
       };
+    } else if (user.role === UserRole.SUPER_ADMIN && targetLocations.length > 0) {
+      const hasWarehouse = targetLocations.some((l) => l.locationType === LocationType.WAREHOUSE);
+      const hasProject = targetLocations.some((l) => l.locationType === LocationType.PROJECT);
+      if (hasWarehouse && hasProject) {
+        throw new BadRequestException(
+          'Cannot combine warehouse and project locations in the same scan',
+        );
+      }
+      if (hasWarehouse) {
+        whereClause = {
+          status: ProductStatus.APPROVED,
+          ownerScope: CatalogScope.COMPANY,
+          kind: ProductKind.RAW_MATERIAL,
+        };
+      } else if (hasProject) {
+        const projectIds = Array.from(
+          new Set(targetLocations.map((l) => l.projectId).filter(Boolean) as string[]),
+        );
+        if (projectIds.length > 1) {
+          throw new BadRequestException('Cannot combine multiple projects in the same scan');
+        }
+        whereClause = {
+          status: ProductStatus.APPROVED,
+          OR: [
+            { ownerScope: CatalogScope.COMPANY },
+            { ownerScope: CatalogScope.PROJECT, projectId: projectIds[0] },
+          ],
+        };
+      }
     }
 
     const products = await this.prisma.product.findMany({
@@ -217,60 +353,162 @@ export class CatalogMatcherService {
         category: { include: { parent: true } },
         units: { where: { status: 'ACTIVE' } },
       },
+      orderBy: { name: 'asc' },
     });
 
-    // Load available stock at locationId if STOCK_OUT
-    const availableByProductId = new Map<string, number>();
-    if (direction === 'STOCK_OUT' && locationId && this.prisma.inventoryBalance) {
+    const targetLocIds =
+      targetLocations.length > 0
+        ? targetLocations.map((l) => l.id)
+        : requestedLocationIds;
+
+    const stockByProductId = new Map<string, LocationStockAvailability[]>();
+    const totalAvailableByProductId = new Map<string, number>();
+
+    if (targetLocIds.length > 0 && this.prisma.inventoryBalance) {
       const balances = await this.prisma.inventoryBalance.findMany({
-        where: { locationId },
-        select: { productId: true, usableQty: true, reservedQty: true },
+        where: { locationId: { in: targetLocIds } },
+        select: { locationId: true, productId: true, usableQty: true, reservedQty: true },
       });
+      const locNameMap = new Map(targetLocations.map((l) => [l.id, l.name]));
+      const byProdLoc = new Map<string, Map<string, number>>();
       for (const b of balances) {
         const available = Math.max(0, Number(b.usableQty) - Number(b.reservedQty));
-        availableByProductId.set(b.productId, available);
+        let locMap = byProdLoc.get(b.productId);
+        if (!locMap) {
+          locMap = new Map();
+          byProdLoc.set(b.productId, locMap);
+        }
+        locMap.set(b.locationId, (locMap.get(b.locationId) || 0) + available);
+        totalAvailableByProductId.set(
+          b.productId,
+          (totalAvailableByProductId.get(b.productId) || 0) + available,
+        );
+      }
+      for (const [productId, locMap] of byProdLoc.entries()) {
+        const entries: LocationStockAvailability[] = targetLocIds.map((lid) => ({
+          locationId: lid,
+          locationName: locNameMap.get(lid) || 'Warehouse',
+          availableQty: locMap.get(lid) ?? 0,
+          hasBalanceRecord: locMap.has(lid),
+        }));
+        stockByProductId.set(productId, entries);
       }
     }
 
-    return items.map((item) => {
+    const allProducts: ScopedCatalogProduct[] = products.map((product) => {
+      const units: CatalogCandidateUnit[] = product.units.map((u) => ({
+        unitId: u.id,
+        unitName: u.unitName,
+        isBaseUnit: u.isBaseUnit,
+        conversionToBase: Number(u.conversionToBase),
+      }));
+      const parentCat = product.category?.parent;
+      const categoryId = parentCat ? parentCat.id : product.categoryId;
+      const subcategoryId = parentCat ? product.categoryId : null;
+      const categoryLabel = parentCat
+        ? `${parentCat.name} / ${product.category.name}`
+        : product.category?.name || 'Uncategorized';
+
+      const stockList =
+        targetLocIds.length > 0
+          ? stockByProductId.get(product.id) ||
+            targetLocIds.map((lid) => ({
+              locationId: lid,
+              locationName:
+                targetLocations.find((l) => l.id === lid)?.name || 'Warehouse',
+              availableQty: 0,
+              hasBalanceRecord: false,
+            }))
+          : undefined;
+
+      return {
+        productId: product.id,
+        productName: product.name,
+        brand: product.brand || null,
+        categoryId,
+        subcategoryId,
+        categoryLabel,
+        units,
+        ...(targetLocIds.length > 0
+          ? {
+              availableQty: totalAvailableByProductId.get(product.id) ?? 0,
+              stockByLocation: stockList,
+            }
+          : {}),
+      };
+    });
+
+    const aiEligibleProducts =
+      direction === 'STOCK_OUT' && targetLocIds.length > 0
+        ? allProducts.filter((p) => (p.availableQty ?? 0) > 0)
+        : allProducts;
+
+    return {
+      targetLocations,
+      allProducts,
+      aiEligibleProducts,
+    };
+  }
+
+  async findTopCandidatesForItems(params: {
+    items: ParsedBillItem[];
+    user: AuthenticatedUser;
+    direction?: 'STOCK_IN' | 'STOCK_OUT';
+    locationId?: string;
+    locationIds?: string[];
+    topK?: number;
+    preloadedContext?: ScopedCatalogContext;
+  }): Promise<ItemWithTopCandidates[]> {
+    const topK = params.topK ?? 5;
+    const context =
+      params.preloadedContext ??
+      (await this.getScopedCatalogContext({
+        user: params.user,
+        direction: params.direction,
+        locationId: params.locationId,
+        locationIds: params.locationIds,
+      }));
+
+    const products =
+      params.direction === 'STOCK_OUT' &&
+      (params.locationId || (params.locationIds && params.locationIds.length > 0)) &&
+      context.aiEligibleProducts.length > 0
+        ? context.aiEligibleProducts
+        : context.allProducts;
+
+    return params.items.map((item) => {
       const scored = products
         .map((product) => {
+          const parts = product.categoryLabel.split('/').map((s) => s.trim());
+          const parentName = parts.length > 1 ? parts[0] : null;
+          const catName = parts.length > 1 ? parts[1] : parts[0];
           const score = this.computeSimilarity(
             item.rawName,
             item.categoryHint,
-            product.name,
+            product.productName,
             product.brand,
-            product.category?.name,
-            product.category?.parent?.name,
+            catName,
+            parentName,
           );
-          const units: CatalogCandidateUnit[] = product.units.map((u) => ({
-            unitId: u.id,
-            unitName: u.unitName,
-            isBaseUnit: u.isBaseUnit,
-            conversionToBase: Number(u.conversionToBase),
-          }));
-          const unitMatch = this.matchUnitForProduct(item.unit, units);
-          const parentCat = product.category?.parent;
-          const categoryId = parentCat ? parentCat.id : product.categoryId;
-          const subcategoryId = parentCat ? product.categoryId : null;
-          const categoryLabel = parentCat
-            ? `${parentCat.name} / ${product.category.name}`
-            : product.category?.name || 'Uncategorized';
+          const unitMatch = this.matchUnitForProduct(item.unit, product.units);
 
           const candidate: CatalogCandidate = {
-            productId: product.id,
-            productName: product.name,
-            brand: product.brand || null,
-            categoryId,
-            subcategoryId,
-            categoryLabel,
+            productId: product.productId,
+            productName: product.productName,
+            brand: product.brand,
+            categoryId: product.categoryId,
+            subcategoryId: product.subcategoryId,
+            categoryLabel: product.categoryLabel,
             score: Number(score.toFixed(4)),
             matchType: score >= 0.98 ? 'EXACT' : 'NEAREST',
             matchedUnitId: unitMatch.unitId,
             matchedUnitName: unitMatch.unitName,
-            units,
-            ...(direction === 'STOCK_OUT' && locationId
-              ? { availableQty: availableByProductId.get(product.id) ?? 0 }
+            units: product.units,
+            ...(typeof product.availableQty === 'number'
+              ? { availableQty: product.availableQty }
+              : {}),
+            ...(product.stockByLocation
+              ? { stockByLocation: product.stockByLocation }
               : {}),
           };
           return candidate;

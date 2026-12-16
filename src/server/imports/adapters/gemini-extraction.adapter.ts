@@ -84,7 +84,10 @@ export class GeminiExtractionAdapter implements AiExtractionAdapter {
       try {
         return await this.callGeminiApi(content, mimeType, intent, apiKey);
       } catch (err: any) {
-        this.logger.warn(`Gemini API call failed, falling back to deterministic extraction: ${err.message}`);
+        const safeMsg = String(err?.message || '')
+          .replace(/AIza[A-Za-z0-9_-]{8,}/g, '[REDACTED_KEY]')
+          .replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]');
+        this.logger.warn(`Gemini API call failed, falling back to deterministic extraction: ${safeMsg}`);
       }
     }
 
@@ -345,7 +348,7 @@ export class GeminiExtractionAdapter implements AiExtractionAdapter {
     intent: ImportType,
     apiKey: string,
   ): Promise<ExtractionResult> {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
 
     const promptText = `You are a strict data extraction tool for warehouse inventory.
 Intent: ${intent}.
@@ -381,7 +384,10 @@ IMPORTANT:
 
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey,
+      },
       body: JSON.stringify(payload),
     });
 

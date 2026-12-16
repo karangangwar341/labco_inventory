@@ -562,8 +562,13 @@ export class BackupsService {
 
     const sanitizedSystemSettings = systemSettings.map((setting) => {
       if (setting.key === 'ai_openrouter_settings' && setting.valueJson && typeof setting.valueJson === 'object') {
-        const { apiKeyEncrypted: _redacted, ...rest } = setting.valueJson as Record<string, unknown>;
-        return { ...setting, valueJson: rest };
+        const cleaned = { ...(setting.valueJson as Record<string, unknown>) };
+        for (const prop of Object.keys(cleaned)) {
+          if (/apiKey|keyMasked|encrypted|secret|password|token/i.test(prop)) {
+            delete cleaned[prop];
+          }
+        }
+        return { ...setting, valueJson: cleaned };
       }
       return setting;
     });

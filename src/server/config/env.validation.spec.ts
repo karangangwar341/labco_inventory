@@ -40,5 +40,7 @@ describe('validateEnvironment', () => {
       .toThrow(/HTTPS origins/);
     expect(() => validateEnvironment({ ...productionConfig, STORAGE_DRIVER: 'local' }))
       .toThrow(/durable object storage/);
+    expect(() => validateEnvironment({ ...productionConfig, AI_SETTINGS_ENCRYPTION_KEY: 'too-short' }))
+      .toThrow(/AI_SETTINGS_ENCRYPTION_KEY/);
   });
 });

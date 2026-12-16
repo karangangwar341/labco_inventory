@@ -9,8 +9,15 @@ export interface ClientCoordinateToken {
   page?: number;
 }
 
+export interface PreparedBillFile {
+  mimeType: string;
+  dataUrl: string;
+  filename?: string;
+}
+
 export interface PreparedDocumentPayload {
-  kind: 'image' | 'text-pdf' | 'scanned-pdf' | 'tabular';
+  kind: 'image' | 'raw-pdf' | 'text-pdf' | 'scanned-pdf' | 'tabular';
+  files?: PreparedBillFile[];
   images?: string[];
   extractedText?: string;
   tokens?: ClientCoordinateToken[];
@@ -23,7 +30,9 @@ export interface PreparedDocumentPayload {
 }
 
 const MAX_PAGES = 5;
-const MAX_IMAGE_DIMENSION = 1600;
+const MAX_IMAGE_DIMENSION = 1024;
+// Keep raw PDF uploads under serverless payload limits (~4.5 MB JSON body on Vercel)
+const MAX_RAW_PDF_BYTES = 3.1 * 1024 * 1024;
 
 function readFileAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -55,6 +64,87 @@ async function compressImageDataUrl(dataUrl: string): Promise<string> {
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
+}
+
+export async function renderPdfForFallback(
+  file: File,
+  onStatus?: (message: string) => void,
+): Promise<{ images: string[]; extractedText?: string; tokens?: ClientCoordinateToken[] }> {
+  onStatus?.('Rendering PDF pages for fallback scanner...');
+  const pdfjsLib = await import('pdfjs-dist');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
+    'pdfjs-dist/build/pdf.worker.min.mjs',
+    import.meta.url,
+  ).toString();
+
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pageCount = Math.min(pdf.numPages, MAX_PAGES);
+
+  const tokens: ClientCoordinateToken[] = [];
+  const textLines: string[] = [];
+  const images: string[] = [];
+
+  for (let p = 1; p <= pageCount; p++) {
+    onStatus?.(`Preparing PDF page ${p} of ${pageCount}...`);
+    const page = await pdf.getPage(p);
+    const baseViewport = page.getViewport({ scale: 1 });
+    const textContent = await page.getTextContent();
+
+    for (const item of textContent.items as any[]) {
+      const str = typeof item.str === 'string' ? item.str.trim() : '';
+      if (!str) continue;
+      const tx = item.transform;
+      const x = Array.isArray(tx) ? Number(tx[4]) || 0 : 0;
+      const yFromBottom = Array.isArray(tx) ? Number(tx[5]) || 0 : 0;
+      const y = baseViewport.height - yFromBottom;
+      tokens.push({
+        text: str,
+        x,
+        y,
+        width: Number(item.width) || undefined,
+        height: Number(item.height) || undefined,
+        page: p,
+      });
+      textLines.push(str);
+    }
+
+    const renderViewport = page.getViewport({ scale: 2.0 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(renderViewport.width);
+    canvas.height = Math.round(renderViewport.height);
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      await page.render({ canvasContext: ctx, viewport: renderViewport, canvas } as any).promise;
+      images.push(canvas.toDataURL('image/jpeg', 0.88));
+    }
+  }
+
+  const combinedText = textLines.join(' ').trim();
+  let formattedText: string | undefined;
+  if (combinedText.length >= 25) {
+    const byPageAndY = new Map<string, ClientCoordinateToken[]>();
+    for (const t of tokens) {
+      const rowKey = `${t.page}:${Math.round(t.y / 6) * 6}`;
+      const list = byPageAndY.get(rowKey) || [];
+      list.push(t);
+      byPageAndY.set(rowKey, list);
+    }
+    formattedText = [...byPageAndY.values()]
+      .map((row) =>
+        row
+          .slice()
+          .sort((a, b) => a.x - b.x)
+          .map((t) => t.text)
+          .join(' '),
+      )
+      .join('\n');
+  }
+
+  return {
+    images,
+    ...(formattedText ? { extractedText: formattedText, tokens } : {}),
+  };
 }
 
 export async function prepareDocumentForScan(
@@ -128,95 +218,33 @@ export async function prepareDocumentForScan(
   }
 
   if (isImage) {
-    onStatus?.('Preparing image for scanning...');
+    onStatus?.('Preparing image for AI scanning...');
     const rawDataUrl = await readFileAsDataUrl(file);
     const compressed = await compressImageDataUrl(rawDataUrl);
-    return { kind: 'image', images: [compressed] };
-  }
-
-  // PDF handling via pdfjs-dist in browser
-  onStatus?.('Reading PDF document...');
-  const pdfjsLib = await import('pdfjs-dist');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
-    import.meta.url,
-  ).toString();
-
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const pageCount = Math.min(pdf.numPages, MAX_PAGES);
-
-  const tokens: ClientCoordinateToken[] = [];
-  const textLines: string[] = [];
-
-  for (let p = 1; p <= pageCount; p++) {
-    onStatus?.(`Extracting PDF page ${p} of ${pageCount}...`);
-    const page = await pdf.getPage(p);
-    const viewport = page.getViewport({ scale: 1 });
-    const textContent = await page.getTextContent();
-
-    for (const item of textContent.items as any[]) {
-      const str = typeof item.str === 'string' ? item.str.trim() : '';
-      if (!str) continue;
-      const tx = item.transform;
-      const x = Array.isArray(tx) ? Number(tx[4]) || 0 : 0;
-      const yFromBottom = Array.isArray(tx) ? Number(tx[5]) || 0 : 0;
-      const y = viewport.height - yFromBottom;
-      tokens.push({
-        text: str,
-        x,
-        y,
-        width: Number(item.width) || undefined,
-        height: Number(item.height) || undefined,
-        page: p,
-      });
-      textLines.push(str);
-    }
-  }
-
-  const combinedText = textLines.join(' ').trim();
-  if (combinedText.length >= 25) {
-    // Group tokens by Y into readable lines for OpenRouter text extraction
-    const byPageAndY = new Map<string, ClientCoordinateToken[]>();
-    for (const t of tokens) {
-      const rowKey = `${t.page}:${Math.round(t.y / 6) * 6}`;
-      const list = byPageAndY.get(rowKey) || [];
-      list.push(t);
-      byPageAndY.set(rowKey, list);
-    }
-    const formattedText = [...byPageAndY.values()]
-      .map((row) =>
-        row
-          .slice()
-          .sort((a, b) => a.x - b.x)
-          .map((t) => t.text)
-          .join(' '),
-      )
-      .join('\n');
-
     return {
-      kind: 'text-pdf',
-      extractedText: formattedText,
-      tokens,
+      kind: 'image',
+      images: [compressed],
     };
   }
 
-  // Scanned/image-only PDF: render pages to PNGs for Vision AI or OCR
-  const images: string[] = [];
-  for (let p = 1; p <= pageCount; p++) {
-    onStatus?.(`Rendering scanned PDF page ${p} of ${pageCount}...`);
-    const page = await pdf.getPage(p);
-    const viewport = page.getViewport({ scale: 1.5 });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(viewport.width);
-    canvas.height = Math.round(viewport.height);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) continue;
-    await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-    images.push(canvas.toDataURL('image/jpeg', 0.85));
+  // PDF: send native PDF directly if within serverless payload limit (Gemini & ChatGPT read PDFs directly!)
+  if (file.size <= MAX_RAW_PDF_BYTES) {
+    onStatus?.('Preparing PDF for direct AI reading...');
+    const pdfDataUrl = await readFileAsDataUrl(file);
+    return {
+      kind: 'raw-pdf',
+      files: [{ mimeType: 'application/pdf', dataUrl: pdfDataUrl, filename: file.name }],
+    };
   }
 
-  return { kind: 'scanned-pdf', images };
+  // Oversized PDF fallback: render pages & extract coordinate text
+  const fallback = await renderPdfForFallback(file, onStatus);
+  return {
+    kind: fallback.extractedText ? 'text-pdf' : 'scanned-pdf',
+    images: fallback.images,
+    extractedText: fallback.extractedText,
+    tokens: fallback.tokens,
+  };
 }
 
 export async function runBrowserOcrFallback(
@@ -249,20 +277,20 @@ export async function runBrowserOcrFallback(
             }
           }
         }
+      } else if (Array.isArray((res?.data as any)?.words)) {
+        extractedWords.push(...((res?.data as any).words));
       }
-      const legacyWords = (res?.data as any)?.words;
-      if (extractedWords.length === 0 && Array.isArray(legacyWords)) {
-        extractedWords.push(...legacyWords);
-      }
-      for (const w of extractedWords) {
-        const text = typeof w.text === 'string' ? w.text.trim() : '';
-        if (!text || !w.bbox) continue;
+
+      for (const word of extractedWords) {
+        const text = String(word.text || '').trim();
+        const bbox = word.bbox;
+        if (!text || !bbox) continue;
         tokens.push({
           text,
-          x: Number(w.bbox.x0) || 0,
-          y: Number(w.bbox.y0) || 0,
-          width: (Number(w.bbox.x1) || 0) - (Number(w.bbox.x0) || 0),
-          height: (Number(w.bbox.y1) || 0) - (Number(w.bbox.y0) || 0),
+          x: bbox.x0,
+          y: bbox.y0,
+          width: Math.max(1, bbox.x1 - bbox.x0),
+          height: Math.max(1, bbox.y1 - bbox.y0),
           page: i + 1,
         });
       }

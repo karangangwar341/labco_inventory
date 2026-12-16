@@ -32,6 +32,12 @@ export function validateEnvironment(config: Environment): Environment {
     errors.push('JWT_SECRET must be a non-placeholder secret with at least 32 characters.');
   }
 
+  const aiEncryptionSecret =
+    value(config, 'AI_SETTINGS_ENCRYPTION_KEY') || value(config, 'SETTINGS_ENCRYPTION_KEY');
+  if (aiEncryptionSecret && (aiEncryptionSecret.length < 32 || isPlaceholder(aiEncryptionSecret))) {
+    errors.push('AI_SETTINGS_ENCRYPTION_KEY must be a non-placeholder secret with at least 32 characters.');
+  }
+
   const trustedProxyHops = value(config, 'TRUST_PROXY_HOPS');
   if (trustedProxyHops && (!/^\d+$/.test(trustedProxyHops) || Number(trustedProxyHops) > 10)) {
     errors.push('TRUST_PROXY_HOPS must be an integer from 0 to 10.');

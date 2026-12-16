@@ -8,7 +8,12 @@ export async function POST(req: Request) {
     const user = await authenticateUser(req);
     const body = (await req.json().catch(() => ({}))) as ScanBillRequestDto;
     const data = await container.billScanService.scanBill(body, user);
-    return NextResponse.json(data);
+    return NextResponse.json(data, {
+      headers: {
+        'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+        Pragma: 'no-cache',
+      },
+    });
   } catch (error) {
     return handleApiError(error);
   }

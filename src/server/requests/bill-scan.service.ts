@@ -1,11 +1,22 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
+import type { ActiveAiProvider } from './ai-settings.service';
 import { AiSettingsService } from './ai-settings.service';
 import { BillTableParserService, type CoordinateToken, type ParsedBillResult } from './bill-table-parser.service';
-import { CatalogMatcherService, type CatalogCandidate } from './catalog-matcher.service';
-import { OpenRouterBillExtractorService } from './openrouter-bill-extractor.service';
+import {
+  CatalogMatcherService,
+  type CatalogCandidate,
+  type LocationStockAvailability,
+  type ScopedCatalogContext,
+} from './catalog-matcher.service';
+import {
+  OpenRouterBillExtractorService,
+  type AiTokenUsage,
+  type DirectBillFileInput,
+} from './openrouter-bill-extractor.service';
 
 export interface ScanBillRequestDto {
+  files?: DirectBillFileInput[];
   images?: string[];
   extractedText?: string;
   tokens?: CoordinateToken[];
@@ -17,6 +28,7 @@ export interface ScanBillRequestDto {
   }>;
   direction?: 'STOCK_IN' | 'STOCK_OUT';
   locationId?: string;
+  locationIds?: string[];
 }
 
 export interface ScannedBillLineDto {
@@ -32,6 +44,8 @@ export interface ScannedBillLineDto {
   selectedCategoryLabel: string | null;
   selectedUnitId: string | null;
   selectedUnitName: string | null;
+  suggestedLocationId: string | null;
+  stockByLocation: LocationStockAvailability[];
   confidence: number;
   matchType: 'AI_SELECTED' | 'EXACT' | 'NEAREST' | 'UNMATCHED';
   selectionReason: string | null;
@@ -40,14 +54,19 @@ export interface ScannedBillLineDto {
 }
 
 export interface ScanBillResponseDto {
-  provider: 'openrouter' | 'local-fallback';
+  provider: ActiveAiProvider | 'local-fallback';
   model: string;
   rerankApplied: boolean;
+  directFullCatalog: boolean;
   needsClientOcr: boolean;
+  needsRenderedPdfImages: boolean;
   invoiceReference: string | null;
   totalLinesParsed: number;
+  tokenUsage?: AiTokenUsage;
   lines: ScannedBillLineDto[];
 }
+
+const DIRECT_FULL_CATALOG_MAX_PRODUCTS = 450;
 
 @Injectable()
 export class BillScanService {
@@ -58,18 +77,330 @@ export class BillScanService {
     private readonly catalogMatcher: CatalogMatcherService,
   ) {}
 
+  private formatResponseForEnv(res: ScanBillResponseDto): ScanBillResponseDto {
+    if (process.env.NODE_ENV !== 'production') {
+      return res;
+    }
+    const { tokenUsage: _omitUsage, ...rest } = res;
+    return {
+      ...rest,
+      model: res.provider === 'local-fallback' ? 'local' : 'ai',
+      directFullCatalog: false,
+    };
+  }
+
+  private resolveWarehouseSuggestion(params: {
+    direction?: 'STOCK_IN' | 'STOCK_OUT';
+    targetLocations: ScopedCatalogContext['targetLocations'];
+    stockByLocation: LocationStockAvailability[];
+    requiredBaseQty: number;
+    warnings: string[];
+    hasSelectedProduct: boolean;
+  }): string | null {
+    const {
+      direction,
+      targetLocations,
+      stockByLocation,
+      requiredBaseQty,
+      warnings,
+      hasSelectedProduct,
+    } = params;
+
+    if (targetLocations.length === 1) {
+      const single = targetLocations[0];
+      if (direction === 'STOCK_OUT' && hasSelectedProduct) {
+        const avail = stockByLocation.find((s) => s.locationId === single.id)?.availableQty ?? 0;
+        if (avail < requiredBaseQty) {
+          warnings.push(
+            `Available stock at ${single.name} is ${avail} (requested ${requiredBaseQty} base units).`,
+          );
+        }
+      }
+      return single.id;
+    }
+
+    if (targetLocations.length > 1 && direction === 'STOCK_OUT' && hasSelectedProduct) {
+      const sufficient = stockByLocation
+        .filter((s) => s.availableQty >= requiredBaseQty)
+        .sort((a, b) => b.availableQty - a.availableQty);
+      const anyStocked = stockByLocation
+        .filter((s) => s.availableQty > 0)
+        .sort((a, b) => b.availableQty - a.availableQty);
+      const summary = anyStocked.map((s) => `${s.locationName}: ${s.availableQty}`).join(', ');
+
+      if (sufficient.length > 0) {
+        return sufficient[0].locationId;
+      }
+      if (anyStocked.length > 0) {
+        warnings.push(
+          `Partial stock (${summary}) for ${requiredBaseQty} base units — adjust qty or use + Split.`,
+        );
+        return anyStocked[0].locationId;
+      }
+      warnings.push('No available stock found in any of the selected warehouses.');
+      return null;
+    }
+
+    if (targetLocations.length > 1 && direction !== 'STOCK_OUT' && hasSelectedProduct) {
+      const stocked = stockByLocation
+        .filter((s) => s.availableQty > 0)
+        .sort((a, b) => b.availableQty - a.availableQty);
+      if (stocked.length > 0) {
+        return stocked[0].locationId;
+      }
+      const recorded = stockByLocation.find((s) => s.hasBalanceRecord);
+      if (recorded) {
+        return recorded.locationId;
+      }
+      return targetLocations[0]?.id ?? null;
+    }
+
+    return null;
+  }
+
   async scanBill(dto: ScanBillRequestDto, user: AuthenticatedUser): Promise<ScanBillResponseDto> {
+    const hasFiles = Array.isArray(dto.files) && dto.files.length > 0;
     const hasImages = Array.isArray(dto.images) && dto.images.length > 0;
     const hasText = typeof dto.extractedText === 'string' && dto.extractedText.trim().length > 0;
     const hasTokens = Array.isArray(dto.tokens) && dto.tokens.length > 0;
     const hasStructured = Array.isArray(dto.structuredItems) && dto.structuredItems.length > 0;
 
-    if (!hasImages && !hasText && !hasTokens && !hasStructured) {
-      throw new BadRequestException('Upload a bill image, PDF, CSV, or Excel file with extractable content');
+    if (!hasFiles && !hasImages && !hasText && !hasTokens && !hasStructured) {
+      throw new BadRequestException(
+        'Upload a bill image, PDF, CSV, or Excel file with extractable content',
+      );
     }
 
-    const config = await this.aiSettingsService.getRuntimeConfig();
-    let provider: 'openrouter' | 'local-fallback' = 'local-fallback';
+    const [config, scopedContext] = await Promise.all([
+      this.aiSettingsService.getRuntimeConfig(),
+      this.catalogMatcher.getScopedCatalogContext({
+        user,
+        direction: dto.direction,
+        locationId: dto.locationId,
+        locationIds: dto.locationIds,
+      }),
+    ]);
+
+    const hasPdfFile =
+      hasFiles && dto.files!.some((f) => f.mimeType === 'application/pdf');
+    const canHandlePdfNatively = config.providerOrder.some(
+      (p) => p === 'gemini' || p === 'openai',
+    );
+
+    // Text-Only OCR Mode: extract text locally in browser first, never upload images/PDFs to AI
+    if (config.enabled && config.textOnlyOcrMode && !hasStructured && !hasText && !hasTokens) {
+      if (hasPdfFile && !hasImages) {
+        return {
+          provider: 'local-fallback',
+          model: 'client-pdf-text-required',
+          rerankApplied: false,
+          directFullCatalog: false,
+          needsClientOcr: false,
+          needsRenderedPdfImages: true,
+          invoiceReference: null,
+          totalLinesParsed: 0,
+          lines: [],
+        };
+      }
+      if (hasImages || hasFiles) {
+        return {
+          provider: 'local-fallback',
+          model: 'client-ocr-text-only-required',
+          rerankApplied: false,
+          directFullCatalog: false,
+          needsClientOcr: true,
+          needsRenderedPdfImages: false,
+          invoiceReference: null,
+          totalLinesParsed: 0,
+          lines: [],
+        };
+      }
+    }
+
+    // If only OpenRouter or local fallback is available and raw PDF bytes were sent
+    // without rendered page images or text, ask client to render pages/extract text first.
+    if (
+      hasPdfFile &&
+      !canHandlePdfNatively &&
+      !hasImages &&
+      !hasText &&
+      !hasTokens &&
+      !hasStructured
+    ) {
+      return {
+        provider: 'local-fallback',
+        model: 'client-pdf-render-required',
+        rerankApplied: false,
+        directFullCatalog: false,
+        needsClientOcr: false,
+        needsRenderedPdfImages: true,
+        invoiceReference: null,
+        totalLinesParsed: 0,
+        lines: [],
+      };
+    }
+
+    const effectiveText =
+      hasText
+        ? dto.extractedText
+        : hasTokens
+          ? dto.tokens!.map((t) => t.text).join(' ').trim()
+          : undefined;
+
+    const aiCatalog =
+      scopedContext.aiEligibleProducts.length > 0
+        ? scopedContext.aiEligibleProducts
+        : scopedContext.allProducts;
+
+    // 1-Shot Direct Extraction + Full-Catalog Selection (ideal for <= 450 authorized products)
+    if (
+      config.enabled &&
+      config.providerOrder.length > 0 &&
+      aiCatalog.length > 0 &&
+      aiCatalog.length <= DIRECT_FULL_CATALOG_MAX_PRODUCTS
+    ) {
+      const directResult = await this.openRouterExtractor.extractAndMatchDirect({
+        files: config.textOnlyOcrMode ? undefined : dto.files,
+        images: config.textOnlyOcrMode ? undefined : dto.images,
+        extractedText: effectiveText,
+        structuredItems: dto.structuredItems,
+        catalogProducts: aiCatalog,
+        direction: dto.direction,
+        config,
+      });
+
+      if (directResult && directResult.items.length > 0) {
+        const itemsWithTop5 = await this.catalogMatcher.findTopCandidatesForItems({
+          items: directResult.items,
+          user,
+          direction: dto.direction,
+          locationId: dto.locationId,
+          locationIds: dto.locationIds,
+          topK: 5,
+          preloadedContext: scopedContext,
+        });
+
+        const lines: ScannedBillLineDto[] = directResult.items.map((item, idx) => {
+          const top5 = itemsWithTop5[idx]?.topCandidates ?? [];
+          const warnings: string[] = [];
+
+          const chosenScoped =
+            item.selectedProductIndex !== null
+              ? aiCatalog[item.selectedProductIndex]
+              : undefined;
+
+          let chosenUnit =
+            chosenScoped && item.selectedUnitIndex !== null
+              ? chosenScoped.units[item.selectedUnitIndex] ?? null
+              : null;
+
+          if (chosenScoped && !chosenUnit) {
+            const unitMatch = this.catalogMatcher.matchUnitForProduct(
+              item.unit,
+              chosenScoped.units,
+            );
+            chosenUnit =
+              chosenScoped.units.find((u) => u.unitId === unitMatch.unitId) ||
+              chosenScoped.units[0] ||
+              null;
+          }
+
+          let candidatesForUi = top5;
+          if (
+            chosenScoped &&
+            !top5.some((c) => c.productId === chosenScoped.productId)
+          ) {
+            const aiCand: CatalogCandidate = {
+              productId: chosenScoped.productId,
+              productName: chosenScoped.productName,
+              brand: chosenScoped.brand,
+              categoryId: chosenScoped.categoryId,
+              subcategoryId: chosenScoped.subcategoryId,
+              categoryLabel: chosenScoped.categoryLabel,
+              score: item.confidence,
+              matchType: item.confidence >= 0.98 ? 'EXACT' : 'NEAREST',
+              matchedUnitId: chosenUnit?.unitId ?? null,
+              matchedUnitName: chosenUnit?.unitName ?? null,
+              units: chosenScoped.units,
+              ...(typeof chosenScoped.availableQty === 'number'
+                ? { availableQty: chosenScoped.availableQty }
+                : {}),
+              ...(chosenScoped.stockByLocation
+                ? { stockByLocation: chosenScoped.stockByLocation }
+                : {}),
+            };
+            candidatesForUi = [aiCand, ...top5.slice(0, 4)];
+          }
+
+          const matchType: ScannedBillLineDto['matchType'] = chosenScoped
+            ? item.confidence >= 0.98
+              ? 'EXACT'
+              : 'AI_SELECTED'
+            : 'UNMATCHED';
+
+          const stockByLocation = chosenScoped?.stockByLocation ?? [];
+          const requiredBaseQty =
+            item.quantity * (chosenUnit?.conversionToBase ?? 1);
+
+          if (!chosenScoped) {
+            warnings.push(
+              'No confident catalog match found — please select a product manually.',
+            );
+          } else if (item.confidence < 0.75) {
+            warnings.push(
+              `Moderate match confidence (${Math.round(item.confidence * 100)}%) — please verify.`,
+            );
+          }
+
+          const suggestedLocationId = this.resolveWarehouseSuggestion({
+            direction: dto.direction,
+            targetLocations: scopedContext.targetLocations,
+            stockByLocation,
+            requiredBaseQty,
+            warnings,
+            hasSelectedProduct: Boolean(chosenScoped),
+          });
+
+          return {
+            lineIndex: item.lineIndex,
+            rawName: item.rawName,
+            categoryHint: item.categoryHint,
+            extractedQuantity: item.quantity,
+            extractedUnit: item.unit,
+            selectedProductId: chosenScoped?.productId ?? null,
+            selectedProductName: chosenScoped?.productName ?? null,
+            selectedCategoryId: chosenScoped?.categoryId ?? null,
+            selectedSubcategoryId: chosenScoped?.subcategoryId ?? null,
+            selectedCategoryLabel: chosenScoped?.categoryLabel ?? null,
+            selectedUnitId: chosenUnit?.unitId ?? null,
+            selectedUnitName: chosenUnit?.unitName ?? null,
+            suggestedLocationId,
+            stockByLocation,
+            confidence: chosenScoped ? item.confidence : 0,
+            matchType,
+            selectionReason: item.selectionReason,
+            warnings,
+            topCandidates: candidatesForUi,
+          };
+        });
+
+        return this.formatResponseForEnv({
+          provider: directResult.provider,
+          model: directResult.modelUsed,
+          rerankApplied: true,
+          directFullCatalog: true,
+          needsClientOcr: false,
+          needsRenderedPdfImages: false,
+          invoiceReference: directResult.invoiceReference,
+          totalLinesParsed: lines.length,
+          ...(directResult.tokenUsage ? { tokenUsage: directResult.tokenUsage } : {}),
+          lines,
+        });
+      }
+    }
+
+    // Fallback Path (for > 450 products, AI disabled, or AI failure)
+    let provider: ActiveAiProvider | 'local-fallback' = 'local-fallback';
     let model = 'local-coordinate-parser';
     let parsed: ParsedBillResult | null = null;
 
@@ -86,20 +417,27 @@ export class BillScanService {
             quantity: Number(item.quantity),
             unit: item.unit ? String(item.unit).trim() : null,
           }))
-          .filter((item) => item.rawName.length > 0 && Number.isFinite(item.quantity) && item.quantity > 0),
+          .filter(
+            (item) =>
+              item.rawName.length > 0 &&
+              Number.isFinite(item.quantity) &&
+              item.quantity > 0,
+          ),
       };
     }
 
-    // Pass 1: Try OpenRouter Vision / Text extraction if enabled and configured
-    if (!parsed && config.enabled && config.apiKey) {
+    let tokenUsage: AiTokenUsage | undefined;
+    if (!parsed && config.enabled && config.providerOrder.length > 0) {
       const aiResult = await this.openRouterExtractor.extractBillItems({
-        images: dto.images,
-        extractedText: dto.extractedText,
+        files: config.textOnlyOcrMode ? undefined : dto.files,
+        images: config.textOnlyOcrMode ? undefined : dto.images,
+        extractedText: effectiveText,
         config,
       });
       if (aiResult && aiResult.items.length > 0) {
-        provider = 'openrouter';
+        provider = aiResult.provider || 'openrouter';
         model = aiResult.modelUsed;
+        tokenUsage = aiResult.tokenUsage;
         parsed = {
           invoiceReference: aiResult.invoiceReference,
           items: aiResult.items,
@@ -107,15 +445,33 @@ export class BillScanService {
       }
     }
 
-    // Fallback Pass 1: Local coordinate table parser / text parser
     if (!parsed) {
-      if (!hasText && !hasTokens && hasImages) {
-        // Tell client to run browser Tesseract.js OCR and re-submit tokens/text
+      const hasImageMedia =
+        hasImages ||
+        (hasFiles && dto.files!.some((f) => f.mimeType.startsWith('image/')));
+
+      if (!hasText && !hasTokens && hasPdfFile) {
+        return {
+          provider: 'local-fallback',
+          model: 'client-pdf-render-required',
+          rerankApplied: false,
+          directFullCatalog: false,
+          needsClientOcr: false,
+          needsRenderedPdfImages: true,
+          invoiceReference: null,
+          totalLinesParsed: 0,
+          lines: [],
+        };
+      }
+
+      if (!hasText && !hasTokens && hasImageMedia) {
         return {
           provider: 'local-fallback',
           model: 'client-ocr-required',
           rerankApplied: false,
+          directFullCatalog: false,
           needsClientOcr: true,
+          needsRenderedPdfImages: false,
           invoiceReference: null,
           totalLinesParsed: 0,
           lines: [],
@@ -133,32 +489,42 @@ export class BillScanService {
         provider,
         model,
         rerankApplied: false,
+        directFullCatalog: false,
         needsClientOcr: false,
+        needsRenderedPdfImages: false,
         invoiceReference: parsed?.invoiceReference || null,
         totalLinesParsed: 0,
         lines: [],
       };
     }
 
-    // Stage 2: Retrieve Top-5 fuzzy catalog candidates for every extracted item
-    const itemsWithTop5 = await this.catalogMatcher.findTopCandidatesForItems({
+    // Retrieve Top-15 fuzzy candidates (widen from 5 when AI reranks large catalogs)
+    const candidateLimit =
+      config.enabled && config.providerOrder.length > 0 ? 15 : 5;
+    const itemsWithCandidates = await this.catalogMatcher.findTopCandidatesForItems({
       items: parsed.items,
       user,
       direction: dto.direction,
       locationId: dto.locationId,
-      topK: 5,
+      locationIds: dto.locationIds,
+      topK: candidateLimit,
+      preloadedContext: scopedContext,
     });
 
-    // Stage 3: OpenRouter Pass 2 selection / reranking among the Top-5 candidates
     let rerankApplied = false;
     const rerankMap = new Map<
       number,
-      { selectedProductId: string | null; selectedUnitId: string | null; quantity: number; confidence: number; reason: string }
+      {
+        selectedProductId: string | null;
+        selectedUnitId: string | null;
+        quantity: number;
+        confidence: number;
+        reason: string;
+      }
     >();
 
-    if (config.enabled && config.apiKey) {
-      // Only send items to Pass 2 AI reranking if they aren't already a >=0.90 match with a clear margin
-      const ambiguousItems = itemsWithTop5.filter((item) => {
+    if (config.enabled && config.providerOrder.length > 0) {
+      const ambiguousItems = itemsWithCandidates.filter((item) => {
         const top1 = item.topCandidates[0];
         const top2 = item.topCandidates[1];
         if (!top1) return false;
@@ -166,16 +532,17 @@ export class BillScanService {
         return true;
       });
 
-      const rerankResult = ambiguousItems.length > 0
-        ? await this.openRouterExtractor.rerankWithTopCandidates({
-            itemsWithTop5: ambiguousItems,
-            config,
-          })
-        : null;
+      const rerankResult =
+        ambiguousItems.length > 0
+          ? await this.openRouterExtractor.rerankWithTopCandidates({
+              itemsWithTop5: ambiguousItems,
+              config,
+            })
+          : null;
       if (rerankResult) {
         rerankApplied = true;
         if (provider === 'local-fallback') {
-          provider = 'openrouter';
+          provider = rerankResult.provider || 'openrouter';
           model = rerankResult.modelUsed;
         }
         for (const sel of rerankResult.selections) {
@@ -184,7 +551,7 @@ export class BillScanService {
       }
     }
 
-    const lines: ScannedBillLineDto[] = itemsWithTop5.map((item) => {
+    const lines: ScannedBillLineDto[] = itemsWithCandidates.map((item) => {
       const aiSel = rerankMap.get(item.lineIndex);
       const top1 = item.topCandidates[0];
       const warnings: string[] = [];
@@ -201,9 +568,15 @@ export class BillScanService {
         confidence = aiSel.confidence;
         selectionReason = aiSel.reason || null;
         if (aiSel.selectedProductId) {
-          chosenCandidate = item.topCandidates.find((c) => c.productId === aiSel.selectedProductId);
+          chosenCandidate = item.topCandidates.find(
+            (c) => c.productId === aiSel.selectedProductId,
+          );
           if (chosenCandidate) {
-            chosenUnitId = aiSel.selectedUnitId || chosenCandidate.matchedUnitId || chosenCandidate.units[0]?.unitId || null;
+            chosenUnitId =
+              aiSel.selectedUnitId ||
+              chosenCandidate.matchedUnitId ||
+              chosenCandidate.units[0]?.unitId ||
+              null;
             matchType = confidence >= 0.98 ? 'EXACT' : 'AI_SELECTED';
           }
         }
@@ -214,25 +587,30 @@ export class BillScanService {
         matchType = top1.matchType;
       }
 
+      const chosenUnit =
+        chosenCandidate?.units.find((u) => u.unitId === chosenUnitId) || null;
+      const stockByLocation = chosenCandidate?.stockByLocation ?? [];
+      const requiredBaseQty =
+        chosenQuantity * (chosenUnit?.conversionToBase ?? 1);
+
       if (!chosenCandidate) {
-        warnings.push('No confident catalog match found — please select a product manually.');
-      } else {
-        if (confidence < 0.75) {
-          warnings.push(`Moderate match confidence (${Math.round(confidence * 100)}%) — please verify.`);
-        }
-        if (
-          dto.direction === 'STOCK_OUT' &&
-          dto.locationId &&
-          typeof chosenCandidate.availableQty === 'number' &&
-          chosenCandidate.availableQty < chosenQuantity
-        ) {
-          warnings.push(
-            `Available stock at selected location is ${chosenCandidate.availableQty} (requested ${chosenQuantity}).`,
-          );
-        }
+        warnings.push(
+          'No confident catalog match found — please select a product manually.',
+        );
+      } else if (confidence < 0.75) {
+        warnings.push(
+          `Moderate match confidence (${Math.round(confidence * 100)}%) — please verify.`,
+        );
       }
 
-      const chosenUnit = chosenCandidate?.units.find((u) => u.unitId === chosenUnitId) || null;
+      const suggestedLocationId = this.resolveWarehouseSuggestion({
+        direction: dto.direction,
+        targetLocations: scopedContext.targetLocations,
+        stockByLocation,
+        requiredBaseQty,
+        warnings,
+        hasSelectedProduct: Boolean(chosenCandidate),
+      });
 
       return {
         lineIndex: item.lineIndex,
@@ -247,22 +625,27 @@ export class BillScanService {
         selectedCategoryLabel: chosenCandidate?.categoryLabel ?? null,
         selectedUnitId: chosenUnit?.unitId ?? null,
         selectedUnitName: chosenUnit?.unitName ?? null,
+        suggestedLocationId,
+        stockByLocation,
         confidence,
         matchType,
         selectionReason,
         warnings,
-        topCandidates: item.topCandidates,
+        topCandidates: item.topCandidates.slice(0, 5),
       };
     });
 
-    return {
+    return this.formatResponseForEnv({
       provider,
       model,
       rerankApplied,
+      directFullCatalog: false,
       needsClientOcr: false,
+      needsRenderedPdfImages: false,
       invoiceReference: parsed.invoiceReference,
       totalLinesParsed: lines.length,
+      ...(tokenUsage ? { tokenUsage } : {}),
       lines,
-    };
+    });
   }
 }

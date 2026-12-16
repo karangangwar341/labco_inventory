@@ -20,6 +20,7 @@ import { CatalogProduct } from '@/features/catalog/catalog.types';
 import { inventoryService } from '@/features/inventory/inventory.service';
 import { StockLocationDto } from '@/types/api';
 import { useAuth } from '@/features/auth/auth.store';
+import { invalidation } from '@/lib/query/invalidation';
 import { queryKeys } from '@/lib/query/query-keys';
 import { authService } from '@/features/auth/auth.service';
 import type { CategoryDto } from '@/types/api';
@@ -31,15 +32,17 @@ type RequestLineDraft = {
   // These two fields only drive the cascading form selectors and are excluded from the API payload.
   categoryId: string;
   subcategoryId: string;
+  locationId: string;
   productId: string;
   unitId: string;
   quantity: string;
   condition: 'USABLE' | 'DAMAGED';
 };
 
-const blankLine = (): RequestLineDraft => ({
+const blankLine = (defaultLocationId = ''): RequestLineDraft => ({
   categoryId: '',
   subcategoryId: '',
+  locationId: defaultLocationId,
   productId: '',
   unitId: '',
   quantity: '',
@@ -70,10 +73,23 @@ export function CreateRequestForm() {
   const [availableByProduct, setAvailableByProduct] = useState<Record<string, number>>({});
   const [balancesByProduct, setBalancesByProduct] = useState<Record<string, Awaited<ReturnType<typeof inventoryService.getBalances>>>>({});
   const [stockLoadedForLocation, setStockLoadedForLocation] = useState('');
+  const [availableByLocationProduct, setAvailableByLocationProduct] = useState<
+    Record<string, Record<string, number>>
+  >({});
   const [isLoadingStock, setIsLoadingStock] = useState(false);
   const [locations, setLocations] = useState<StockLocationDto[]>([]);
   const [lines, setLines] = useState<RequestLineDraft[]>([blankLine()]);
   const [locationId, setLocationId] = useState('');
+  const [multiWarehouseMode, setMultiWarehouseMode] = useState(false);
+  const [selectedWarehouseIds, setSelectedWarehouseIds] = useState<string[]>([]);
+  const [createdRequestsSummary, setCreatedRequestsSummary] = useState<Array<{
+    id: string;
+    locationName: string;
+    lineCount: number;
+    status: string;
+    isStockOut: boolean;
+    error?: string;
+  }> | null>(null);
   const [destinationLocationId, setDestinationLocationId] = useState('');
   const [sourceType, setSourceType] = useState('DIRECT_PURCHASE');
   const [reason, setReason] = useState('');
@@ -92,8 +108,14 @@ export function CreateRequestForm() {
   });
 
   const handleApplyScannedBill = useCallback(
-    (payload: { lines: ScannedAutoFillLine[]; invoiceReference: string | null; replaceExisting: boolean }) => {
+    (payload: {
+      lines: ScannedAutoFillLine[];
+      invoiceReference: string | null;
+      replaceExisting: boolean;
+      usedLocationIds: string[];
+    }) => {
       const mapped: RequestLineDraft[] = payload.lines.map((l) => ({
+        locationId: l.locationId || '',
         categoryId: l.categoryId,
         subcategoryId: l.subcategoryId,
         productId: l.productId,
@@ -102,6 +124,15 @@ export function CreateRequestForm() {
         condition: 'USABLE',
       }));
       if (mapped.length === 0) return;
+
+      if (payload.usedLocationIds.length > 1) {
+        setMultiWarehouseMode(true);
+        setSelectedWarehouseIds((prev) =>
+          Array.from(new Set([...prev, ...payload.usedLocationIds])),
+        );
+      } else if (payload.usedLocationIds.length === 1) {
+        setLocationId(payload.usedLocationIds[0]);
+      }
 
       setLines((prev) => {
         if (payload.replaceExisting) return mapped;
@@ -112,6 +143,7 @@ export function CreateRequestForm() {
         setReason((prev) => (prev.trim() ? prev : payload.invoiceReference!));
       }
       setFormError(null);
+      setCreatedRequestsSummary(null);
     },
     [],
   );
@@ -119,11 +151,11 @@ export function CreateRequestForm() {
   const createRowWithDefaultCategory = useCallback(() => {
     const cat = categories.find((c) => c.id === gridDefaultCategory);
     return {
-      ...blankLine(),
+      ...blankLine(multiWarehouseMode ? (selectedWarehouseIds[0] || locationId) : locationId),
       categoryId: cat?.parentId ? cat.parentId : (gridDefaultCategory || ''),
       subcategoryId: cat?.parentId ? cat.id : '',
     };
-  }, [categories, gridDefaultCategory]);
+  }, [categories, gridDefaultCategory, multiWarehouseMode, selectedWarehouseIds, locationId]);
 
   // On small mobile screens, default to Cards for a clean, touch-friendly vertical experience
   useEffect(() => {
@@ -170,6 +202,23 @@ export function CreateRequestForm() {
   );
 
   const availableLocations = direction === 'STOCK_IN' ? targetLocations : sourceLocations;
+  const warehouseLocations = useMemo(
+    () => availableLocations.filter((location) => location.locationType === 'WAREHOUSE'),
+    [availableLocations],
+  );
+  const canUseMultiWarehouse =
+    !editingDraftId && user?.role !== 'PROJECT_ADMIN' && warehouseLocations.length > 1;
+  const activeMultiWarehouses = useMemo(
+    () =>
+      warehouseLocations.filter((w) =>
+        selectedWarehouseIds.length > 0 ? selectedWarehouseIds.includes(w.id) : true,
+      ),
+    [warehouseLocations, selectedWarehouseIds],
+  );
+  const effectiveIsDispatch =
+    direction === 'STOCK_OUT' &&
+    isWarehouseUser &&
+    (multiWarehouseMode ? activeMultiWarehouses.length > 0 : isSourceWarehouse);
   const selectableProducts = useMemo(
     () => direction === 'STOCK_OUT'
       ? products.filter((product) => stockedProductIds.has(product.id))
@@ -224,6 +273,7 @@ export function CreateRequestForm() {
           const category = (categoryData as CategoryDto[]).find((c) => c.id === prod.categoryId);
           const baseUnit = prod.units?.find((u) => u.isBaseUnit)?.id || prod.units?.[0]?.id || '';
           setLines([{
+            locationId: '',
             categoryId: category?.parentId || category?.id || '',
             subcategoryId: category?.parentId ? category.id : '',
             productId: prod.id,
@@ -241,9 +291,10 @@ export function CreateRequestForm() {
           throw new Error('Only an unsent draft can be edited.');
         }
         const requestType = draft.requestType || draft.type || '';
+        const draftLocId = draft.sourceLocationId || draft.locationId || draft.destinationLocationId || '';
         setEditingDraftId(draft.id);
         setDirection(requestType === 'STOCK_IN' ? 'STOCK_IN' : 'STOCK_OUT');
-        setLocationId(draft.sourceLocationId || draft.locationId || draft.destinationLocationId || '');
+        setLocationId(draftLocId);
         setDestinationLocationId(draft.destinationLocationId || '');
         setSourceType(draft.sourceType || '');
         setReason(draft.reason || draft.notes || '');
@@ -251,6 +302,7 @@ export function CreateRequestForm() {
           const product = productData.find((option) => option.id === line.productId);
           const category = categoryData.find((option) => option.id === product?.categoryId);
           return {
+            locationId: draftLocId,
             categoryId: category?.parentId || category?.id || '',
             subcategoryId: category?.parentId ? category.id : '',
             productId: line.productId,
@@ -285,66 +337,111 @@ export function CreateRequestForm() {
   }, [availableLocations, locationId]);
 
   useEffect(() => {
-    if (!locationId) {
+    if (warehouseLocations.length > 0 && selectedWarehouseIds.length === 0) {
+      setSelectedWarehouseIds(warehouseLocations.map((w) => w.id));
+    }
+  }, [warehouseLocations, selectedWarehouseIds.length]);
+
+  useEffect(() => {
+    const targetIds = multiWarehouseMode
+      ? activeMultiWarehouses.map((w) => w.id)
+      : (locationId ? [locationId] : []);
+
+    if (targetIds.length === 0) {
       setStockedProductIds(new Set());
       setAvailableByProduct({});
+      setAvailableByLocationProduct({});
       setBalancesByProduct({});
       setIsLoadingStock(false);
       return;
     }
 
+    const scopeKey = targetIds.slice().sort().join(',');
     let isCurrent = true;
     setIsLoadingStock(true);
     setStockLoadedForLocation('');
-    const balanceFilters = { locationId, limit: 500 };
-    void queryClient.fetchQuery({
-      queryKey: queryKeys.inventory.balances(userId, balanceFilters),
-      queryFn: () => inventoryService.getBalances(balanceFilters),
-      staleTime: 2 * 60 * 1000,
-    }).then((balances) => {
-      if (!isCurrent) return;
-      const availability = balances.reduce<Record<string, number>>((totals, balance) => {
-        totals[balance.productId] = (totals[balance.productId] || 0) + Number(balance.availableQty ?? 0);
-        return totals;
-      }, {});
-      const balancesByProductId = balances.reduce<typeof balancesByProduct>((grouped, balance) => {
-        (grouped[balance.productId] ||= []).push(balance);
-        return grouped;
-      }, {});
-      setAvailableByProduct(availability);
-      setBalancesByProduct(balancesByProductId);
-      setStockedProductIds(new Set(Object.entries(availability).filter(([, quantity]) => quantity > 0).map(([id]) => id)));
-      setStockLoadedForLocation(locationId);
-    }).catch((error) => {
-      if (!isCurrent) return;
-      setStockedProductIds(new Set());
-      setAvailableByProduct({});
-      setBalancesByProduct({});
-      setStockLoadedForLocation(locationId);
-      setFormError(error instanceof Error ? error.message : 'Could not load available stock.');
-    }).finally(() => {
-      if (isCurrent) setIsLoadingStock(false);
-    });
 
-    return () => { isCurrent = false; };
-  }, [locationId, queryClient, userId]);
+    void Promise.all(
+      targetIds.map(async (locId) => {
+        const balanceFilters = { locationId: locId, limit: 500 };
+        const balances = await queryClient.fetchQuery({
+          queryKey: queryKeys.inventory.balances(userId, balanceFilters),
+          queryFn: () => inventoryService.getBalances(balanceFilters),
+          staleTime: 2 * 60 * 1000,
+        });
+        return { locId, balances };
+      }),
+    )
+      .then((results) => {
+        if (!isCurrent) return;
+        const totalAvailability: Record<string, number> = {};
+        const byLocProd: Record<string, Record<string, number>> = {};
+        const balancesByProductId: typeof balancesByProduct = {};
+
+        for (const { locId, balances } of results) {
+          const locMap: Record<string, number> = {};
+          for (const b of balances) {
+            const avail = Number(b.availableQty ?? 0);
+            locMap[b.productId] = (locMap[b.productId] || 0) + avail;
+            totalAvailability[b.productId] = (totalAvailability[b.productId] || 0) + avail;
+            (balancesByProductId[b.productId] ||= []).push(b);
+          }
+          byLocProd[locId] = locMap;
+        }
+
+        setAvailableByProduct(totalAvailability);
+        setAvailableByLocationProduct(byLocProd);
+        setBalancesByProduct(balancesByProductId);
+        setStockedProductIds(
+          new Set(
+            Object.entries(totalAvailability)
+              .filter(([, quantity]) => quantity > 0)
+              .map(([id]) => id),
+          ),
+        );
+        setStockLoadedForLocation(scopeKey);
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+        setStockedProductIds(new Set());
+        setAvailableByProduct({});
+        setAvailableByLocationProduct({});
+        setBalancesByProduct({});
+        setStockLoadedForLocation(scopeKey);
+        setFormError(error instanceof Error ? error.message : 'Could not load available stock.');
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingStock(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [activeMultiWarehouses, locationId, multiWarehouseMode, queryClient, userId]);
+
+  const activeScopeKey = useMemo(() => {
+    const ids = multiWarehouseMode
+      ? activeMultiWarehouses.map((w) => w.id)
+      : (locationId ? [locationId] : []);
+    return ids.slice().sort().join(',');
+  }, [activeMultiWarehouses, locationId, multiWarehouseMode]);
 
   useEffect(() => {
-    if (direction !== 'STOCK_OUT' || isLoadingStock || stockLoadedForLocation !== locationId) return;
+    if (direction !== 'STOCK_OUT' || isLoadingStock || !activeScopeKey || stockLoadedForLocation !== activeScopeKey) return;
     setLines((current) => current.map((line) =>
       line.productId && !stockedProductIds.has(line.productId)
         ? { ...line, productId: '', unitId: '', quantity: '' }
         : line,
     ));
-  }, [balancesByProduct, direction, isLoadingStock, locationId, products, stockLoadedForLocation, stockedProductIds]);
+  }, [activeScopeKey, balancesByProduct, direction, isLoadingStock, products, stockLoadedForLocation, stockedProductIds]);
 
   useEffect(() => {
-    if (!isDispatch) {
+    if (!effectiveIsDispatch) {
       setDestinationLocationId('');
     } else if (!dispatchTargets.some((location) => location.id === destinationLocationId)) {
       setDestinationLocationId(dispatchTargets[0]?.id || '');
     }
-  }, [isDispatch, dispatchTargets, destinationLocationId]);
+  }, [effectiveIsDispatch, dispatchTargets, destinationLocationId]);
 
   const updateLine = (index: number, changes: Partial<RequestLineDraft>) => {
     setLines((current) => current.map((line, lineIndex) =>
@@ -356,7 +453,29 @@ export function CreateRequestForm() {
     const product = products.find((option) => option.id === productId);
     const category = categories.find((option) => option.id === product?.categoryId) ?? product?.category;
     const baseUnit = product?.units?.find((unit) => unit.isBaseUnit && unit.status !== 'SUPERSEDED');
+    let nextLocId = lines[index]?.locationId || locationId;
+    if (multiWarehouseMode && productId && activeMultiWarehouses.length > 0) {
+      const requestedQty = Number(lines[index]?.quantity || 0);
+      const rankedByAvail = [...activeMultiWarehouses]
+        .map((w) => ({
+          id: w.id,
+          avail: availableByLocationProduct[w.id]?.[productId] ?? 0,
+        }))
+        .sort((a, b) => b.avail - a.avail);
+      const sufficient =
+        direction === 'STOCK_OUT' && requestedQty > 0
+          ? rankedByAvail.filter((w) => w.avail >= requestedQty)
+          : [];
+      if (sufficient.length > 0) {
+        nextLocId = sufficient[0].id;
+      } else if (rankedByAvail[0] && rankedByAvail[0].avail > 0) {
+        nextLocId = rankedByAvail[0].id;
+      } else if (!nextLocId) {
+        nextLocId = activeMultiWarehouses[0]?.id || '';
+      }
+    }
     updateLine(index, {
+      locationId: nextLocId,
       categoryId: category?.parentId || category?.id || '',
       subcategoryId: category?.parentId ? category.id : '',
       productId,
@@ -368,20 +487,25 @@ export function CreateRequestForm() {
     event.preventDefault();
     setFormError(null);
     setSavedDraftId(null);
+    setCreatedRequestsSummary(null);
 
     if (!user) {
       setFormError('Your session has ended. Sign in again to continue.');
       return;
     }
-    if (!locationId) {
+    if (!multiWarehouseMode && !locationId) {
       setFormError('No stock location is available for your account. Ask your administrator to check your assignment.');
       return;
     }
-    if (isDispatch && !destinationLocationId) {
+    if (multiWarehouseMode && activeMultiWarehouses.length === 0) {
+      setFormError('Select at least one warehouse for multi-warehouse submission.');
+      return;
+    }
+    if (effectiveIsDispatch && !destinationLocationId) {
       setFormError('Choose the project receiving this stock.');
       return;
     }
-    if (direction === 'STOCK_OUT' && isSourceProject && destinationLocationId) {
+    if (!multiWarehouseMode && direction === 'STOCK_OUT' && isSourceProject && destinationLocationId) {
       setFormError('Project-to-project transfer is strictly prohibited. Project inventory can only be consumed locally or dispatched from a warehouse.');
       return;
     }
@@ -395,6 +519,11 @@ export function CreateRequestForm() {
     }
 
     for (const [index, line] of lines.entries()) {
+      const effectiveLineLocId = multiWarehouseMode ? (line.locationId || '') : locationId;
+      if (multiWarehouseMode && !effectiveLineLocId) {
+        setFormError(`Choose a warehouse for item ${index + 1}.`);
+        return;
+      }
       const product = selectedProductForLine(line);
       if (!product) {
         setFormError(`Choose a product for item ${index + 1}.`);
@@ -409,56 +538,164 @@ export function CreateRequestForm() {
         return;
       }
 
-      // MOQ enforcement on dispatch/stock-out
       const selectedUnit = product.units?.find((u) => u.id === line.unitId);
       const conversion = Number(selectedUnit?.conversionToBase || 1);
       const requestedBase = Number(line.quantity) * conversion;
       const moq = Number(product.minOrderQuantity || 1);
-      if ((direction === 'STOCK_OUT' || isDispatch) && moq > 1 && requestedBase < moq) {
+      if ((direction === 'STOCK_OUT' || effectiveIsDispatch) && moq > 1 && requestedBase < moq) {
         setFormError(
           `Order quantity for "${product.name}" (${requestedBase} ${product.baseUnit}) is below the Minimum Order Quantity (MOQ) of ${moq} ${product.baseUnit}. Please increase the requested quantity.`,
         );
         return;
+      }
+
+      if (multiWarehouseMode && direction === 'STOCK_OUT') {
+        const availAtLoc = availableByLocationProduct[effectiveLineLocId]?.[product.id] ?? 0;
+        const locName = locations.find((l) => l.id === effectiveLineLocId)?.name || 'selected warehouse';
+        if (requestedBase > availAtLoc) {
+          setFormError(
+            `Insufficient stock for "${product.name}" at "${locName}" (${availAtLoc} ${product.baseUnit} available, ${requestedBase} requested). Choose another warehouse or split the quantity.`,
+          );
+          return;
+        }
       }
     }
 
     setIsSubmitting(true);
     try {
       const selectedDestination = dispatchTargets.find((location) => location.id === destinationLocationId);
-      const selectedLocation = locations.find((location) => location.id === locationId);
-      const payload: CreateStockRequestPayload = {
-        requestType: isDispatch ? 'DISPATCH' : direction,
-        sourceType: direction === 'STOCK_IN' ? sourceType : undefined,
-        sourceLocationId: direction === 'STOCK_OUT' ? locationId : undefined,
-        destinationLocationId: direction === 'STOCK_IN' ? locationId : isDispatch ? destinationLocationId : undefined,
-        projectId: user.role === 'PROJECT_ADMIN'
-          ? (user.projectId || undefined)
-          : (selectedDestination?.projectId || selectedLocation?.projectId || undefined),
-        priority: 'NORMAL',
-        reason: reason.trim() || undefined,
-        lines: lines.map((line) => ({
-          productId: line.productId,
-          unitId: line.unitId,
-          quantity: Number(line.quantity),
-          condition: line.condition,
-        })),
-      };
-      const request = editingDraftId
-        ? await requestsService.updateRequest(editingDraftId, {
-          reason: payload.reason,
-          lines: payload.lines,
-        })
-        : await requestsService.createRequest(payload);
 
-      try {
-        const submitted = await requestsService.submitRequest(request.id);
-        const isStockOut = direction === 'STOCK_OUT' || isDispatch;
-        router.push(`/requests/${submitted.id}${isStockOut ? '?challan=true' : ''}`);
-      } catch (error) {
-        setSavedDraftId(request.id);
-        const detail = error instanceof Error ? error.message : 'The request could not be submitted.';
-        setFormError(`Your draft was saved, but it was not sent for approval. ${detail}`);
+      if (!multiWarehouseMode || editingDraftId) {
+        const selectedLocation = locations.find((location) => location.id === locationId);
+        const payload: CreateStockRequestPayload = {
+          requestType: effectiveIsDispatch ? 'DISPATCH' : direction,
+          sourceType: direction === 'STOCK_IN' ? sourceType : undefined,
+          sourceLocationId: direction === 'STOCK_OUT' ? locationId : undefined,
+          destinationLocationId: direction === 'STOCK_IN' ? locationId : effectiveIsDispatch ? destinationLocationId : undefined,
+          projectId: user.role === 'PROJECT_ADMIN'
+            ? (user.projectId || undefined)
+            : (selectedDestination?.projectId || selectedLocation?.projectId || undefined),
+          priority: 'NORMAL',
+          reason: reason.trim() || undefined,
+          lines: lines.map((line) => ({
+            productId: line.productId,
+            unitId: line.unitId,
+            quantity: Number(line.quantity),
+            condition: line.condition,
+          })),
+        };
+        const request = editingDraftId
+          ? await requestsService.updateRequest(editingDraftId, {
+            reason: payload.reason,
+            lines: payload.lines,
+          })
+          : await requestsService.createRequest(payload);
+
+        try {
+          const submitted = await requestsService.submitRequest(request.id);
+          const isStockOut = direction === 'STOCK_OUT' || effectiveIsDispatch;
+          router.push(`/requests/${submitted.id}${isStockOut ? '?challan=true' : ''}`);
+        } catch (error) {
+          setSavedDraftId(request.id);
+          const detail = error instanceof Error ? error.message : 'The request could not be submitted.';
+          setFormError(`Your draft was saved, but it was not sent for approval. ${detail}`);
+        }
+        return;
       }
+
+      // Multi-warehouse mode: group lines by warehouse and create/submit one request per warehouse
+      const groups = new Map<string, RequestLineDraft[]>();
+      for (const line of lines) {
+        const locId = line.locationId;
+        const arr = groups.get(locId) || [];
+        arr.push(line);
+        groups.set(locId, arr);
+      }
+
+      if (groups.size === 1) {
+        const [[onlyLocId, onlyLines]] = Array.from(groups.entries());
+        const onlyLoc = locations.find((l) => l.id === onlyLocId);
+        const singleDispatch = direction === 'STOCK_OUT' && isWarehouseUser && onlyLoc?.locationType === 'WAREHOUSE';
+        const payload: CreateStockRequestPayload = {
+          requestType: singleDispatch ? 'DISPATCH' : direction,
+          sourceType: direction === 'STOCK_IN' ? sourceType : undefined,
+          sourceLocationId: direction === 'STOCK_OUT' ? onlyLocId : undefined,
+          destinationLocationId: direction === 'STOCK_IN' ? onlyLocId : singleDispatch ? destinationLocationId : undefined,
+          projectId: selectedDestination?.projectId || onlyLoc?.projectId || undefined,
+          priority: 'NORMAL',
+          reason: reason.trim() || undefined,
+          lines: onlyLines.map((line) => ({
+            productId: line.productId,
+            unitId: line.unitId,
+            quantity: Number(line.quantity),
+            condition: line.condition,
+          })),
+        };
+        const req = await requestsService.createRequest(payload);
+        try {
+          const submitted = await requestsService.submitRequest(req.id);
+          router.push(`/requests/${submitted.id}${(direction === 'STOCK_OUT' || singleDispatch) ? '?challan=true' : ''}`);
+        } catch (error) {
+          setSavedDraftId(req.id);
+          const detail = error instanceof Error ? error.message : 'The request could not be submitted.';
+          setFormError(`Your draft was saved, but it was not sent for approval. ${detail}`);
+        }
+        return;
+      }
+
+      const summaryList: Array<{
+        id: string;
+        locationName: string;
+        lineCount: number;
+        status: string;
+        isStockOut: boolean;
+        error?: string;
+      }> = [];
+
+      for (const [locId, groupLines] of groups.entries()) {
+        const loc = locations.find((l) => l.id === locId);
+        const locationName = loc?.name || 'Warehouse';
+        const groupDispatch = direction === 'STOCK_OUT' && isWarehouseUser && loc?.locationType === 'WAREHOUSE';
+        const payload: CreateStockRequestPayload = {
+          requestType: groupDispatch ? 'DISPATCH' : direction,
+          sourceType: direction === 'STOCK_IN' ? sourceType : undefined,
+          sourceLocationId: direction === 'STOCK_OUT' ? locId : undefined,
+          destinationLocationId: direction === 'STOCK_IN' ? locId : groupDispatch ? destinationLocationId : undefined,
+          projectId: selectedDestination?.projectId || loc?.projectId || undefined,
+          priority: 'NORMAL',
+          reason: reason.trim() || undefined,
+          lines: groupLines.map((line) => ({
+            productId: line.productId,
+            unitId: line.unitId,
+            quantity: Number(line.quantity),
+            condition: line.condition,
+          })),
+        };
+
+        const created = await requestsService.createRequest(payload);
+        try {
+          const submitted = await requestsService.submitRequest(created.id);
+          summaryList.push({
+            id: submitted.id,
+            locationName,
+            lineCount: groupLines.length,
+            status: submitted.status,
+            isStockOut: direction === 'STOCK_OUT' || groupDispatch,
+          });
+        } catch (err) {
+          summaryList.push({
+            id: created.id,
+            locationName,
+            lineCount: groupLines.length,
+            status: 'DRAFT',
+            isStockOut: direction === 'STOCK_OUT' || groupDispatch,
+            error: err instanceof Error ? err.message : 'Submission failed',
+          });
+        }
+      }
+
+      await invalidation.afterRequestMutation(queryClient);
+      setCreatedRequestsSummary(summaryList);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Your request could not be saved. Check the details and try again.');
     } finally {
@@ -473,7 +710,7 @@ export function CreateRequestForm() {
 
   const locationLabel = direction === 'STOCK_IN'
     ? 'Destination Stock Location'
-    : isDispatch
+    : effectiveIsDispatch
       ? 'Source Warehouse'
       : isSourceProject
         ? 'Project Facility (Internal Stock-Out)'
@@ -488,13 +725,13 @@ export function CreateRequestForm() {
             ? 'New Restock Request'
             : direction === 'STOCK_IN'
               ? 'Receive New Stock (Stock In)'
-              : isDispatch
+              : effectiveIsDispatch
                 ? 'Send / Dispatch Stock (Stock Out)'
                 : 'Internal Stock Deduction (Stock Out)'}
         description={
           user?.role === 'PROJECT_ADMIN'
             ? 'Request diagnostic reagents and supplies to restock project inventory.'
-            : isDispatch
+            : effectiveIsDispatch
               ? 'Dispatch stock to a project facility.'
               : direction === 'STOCK_IN'
                 ? 'Receive incoming goods into stock.'
@@ -508,7 +745,7 @@ export function CreateRequestForm() {
               size="sm"
               onClick={() => setShowBillScanner(true)}
             >
-              Scan Bill / Invoice
+              Upload Bill (Auto-Fill)
             </Button>
             <Link href="/requests" className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors">
               ← Back to My Requests
@@ -635,28 +872,107 @@ export function CreateRequestForm() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Select
-                label={locationLabel}
-                value={locationId}
-                onChange={(e) => setLocationId(e.target.value)}
-                required
-                disabled={Boolean(editingDraftId)}
-                helperText={
-                  direction === 'STOCK_IN'
-                    ? 'Destination facility where new stock will be received.'
-                    : isSourceProject
-                      ? 'Project facility where stock is being consumed or written off.'
-                      : 'Operating warehouse originating this stock dispatch.'
-                }
-              >
-                {availableLocations.map((location) => (
-                  <option key={location.id} value={location.id}>
-                    {location.name} ({location.locationType === 'WAREHOUSE' ? 'Warehouse' : 'Project Store'})
-                  </option>
-                ))}
-              </Select>
+              {canUseMultiWarehouse && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div>
+                    <div className="text-xs font-semibold text-slate-800">How many stores?</div>
+                    <div className="text-[11px] text-slate-500">
+                      Choose &ldquo;Multiple Stores&rdquo; if items come from or go to more than one warehouse. Each store gets its own approval request.
+                    </div>
+                  </div>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setMultiWarehouseMode(false)}
+                      className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        !multiWarehouseMode ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      One Store
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMultiWarehouseMode(true);
+                        if (selectedWarehouseIds.length === 0) {
+                          setSelectedWarehouseIds(warehouseLocations.map((w) => w.id));
+                        }
+                        setLines((prev) =>
+                          prev.map((l) => ({
+                            ...l,
+                            locationId: l.locationId || locationId || warehouseLocations[0]?.id || '',
+                          })),
+                        );
+                      }}
+                      className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        multiWarehouseMode ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Multiple Stores ({warehouseLocations.length})
+                    </button>
+                  </div>
+                </div>
+              )}
 
-              {isDispatch && (
+              {!multiWarehouseMode ? (
+                <Select
+                  label={locationLabel}
+                  value={locationId}
+                  onChange={(e) => setLocationId(e.target.value)}
+                  required
+                  disabled={Boolean(editingDraftId)}
+                  helperText={
+                    direction === 'STOCK_IN'
+                      ? 'Destination facility where new stock will be received.'
+                      : isSourceProject
+                        ? 'Project facility where stock is being consumed or written off.'
+                        : 'Operating warehouse originating this stock dispatch.'
+                  }
+                >
+                  {availableLocations.map((location) => (
+                    <option key={location.id} value={location.id}>
+                      {location.name} ({location.locationType === 'WAREHOUSE' ? 'Warehouse' : 'Project Store'})
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Pick Stores for This {direction === 'STOCK_IN' ? 'Stock-In' : 'Stock-Out'}
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {warehouseLocations.map((wh) => {
+                      const checked = selectedWarehouseIds.includes(wh.id);
+                      return (
+                        <label
+                          key={wh.id}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs cursor-pointer transition-colors ${
+                            checked
+                              ? 'bg-blue-50 border-blue-300 text-blue-900 font-semibold'
+                              : 'bg-white border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const next = checked
+                                ? selectedWarehouseIds.filter((id) => id !== wh.id)
+                                : [...selectedWarehouseIds, wh.id];
+                              if (next.length === 0) return;
+                              setSelectedWarehouseIds(next);
+                            }}
+                            className="rounded border-slate-300 text-blue-600"
+                          />
+                          <span>{wh.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {effectiveIsDispatch && (
                 <Select
                   label="Which Project or Clinic is receiving this?"
                   value={destinationLocationId}
@@ -853,18 +1169,21 @@ export function CreateRequestForm() {
                   </div>
 
                   {/* Fast Spreadsheet Table */}
-                  <div className="overflow-x-auto border border-slate-200/90 rounded-xl bg-white shadow-2xs">
-                    <table className="w-full text-left text-xs border-collapse">
+                  <div className="overflow-x-auto lg:overflow-x-hidden border border-slate-200/90 rounded-xl bg-white shadow-2xs">
+                    <table className="w-full lg:table-fixed text-left text-xs border-collapse">
                       <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold uppercase tracking-wider text-[10px]">
                         <tr>
-                          <th className="py-2.5 px-2.5 w-10 text-center whitespace-nowrap">S.No</th>
-                          <th className="py-2.5 px-2.5 w-44 whitespace-nowrap">Category</th>
-                          <th className="py-2.5 px-2.5 whitespace-nowrap">Product &amp; Brand</th>
-                          <th className="py-2.5 px-3 w-32 text-center whitespace-nowrap">Stock Available</th>
-                          <th className="py-2.5 px-3 w-28 whitespace-nowrap">Condition</th>
-                          <th className="py-2.5 px-3 w-28 whitespace-nowrap">Quantity</th>
-                          <th className="py-2.5 px-3 w-32 whitespace-nowrap">Packaging Unit</th>
-                          <th className="py-2.5 px-2 w-10 text-center whitespace-nowrap"></th>
+                          <th className="py-2.5 px-2 w-10 text-center whitespace-nowrap">S.No</th>
+                          {multiWarehouseMode && (
+                            <th className="py-2.5 px-2 w-40 whitespace-nowrap">Warehouse</th>
+                          )}
+                          <th className="py-2.5 px-2 w-36 whitespace-nowrap">Category</th>
+                          <th className="py-2.5 px-2 whitespace-nowrap">Product &amp; Brand</th>
+                          <th className="py-2.5 px-2 w-36 text-center whitespace-nowrap">Stock Available</th>
+                          <th className="py-2.5 px-2 w-24 whitespace-nowrap">Condition</th>
+                          <th className="py-2.5 px-2 w-24 whitespace-nowrap">Quantity</th>
+                          <th className="py-2.5 px-2 w-28 whitespace-nowrap">Unit</th>
+                          <th className="py-2.5 px-1.5 w-9 text-center whitespace-nowrap"></th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -873,20 +1192,55 @@ export function CreateRequestForm() {
                           const activeUnits = product?.units?.filter((unit) => unit.status !== 'SUPERSEDED') || [];
                           const precision = product?.quantityPrecision ?? 0;
                           const selectedUnit = activeUnits.find((unit) => unit.id === line.unitId);
-                          const hasCurrentAvailability = !isLoadingStock && stockLoadedForLocation === locationId;
+                          const rowLocId = multiWarehouseMode ? (line.locationId || '') : locationId;
+                          const hasCurrentAvailability = !isLoadingStock && Boolean(activeScopeKey) && stockLoadedForLocation === activeScopeKey;
                           const availableBase = product && hasCurrentAvailability
-                            ? availableByProduct[product.id]
+                            ? (multiWarehouseMode
+                                ? (rowLocId ? availableByLocationProduct[rowLocId]?.[product.id] ?? 0 : undefined)
+                                : availableByProduct[product.id])
                             : undefined;
                           const availableInSelectedUnit = availableBase === undefined
                             ? undefined
                             : availableBase / Number(selectedUnit?.conversionToBase || 1);
+                          const otherStockedWarehouses =
+                            multiWarehouseMode && product && hasCurrentAvailability
+                              ? activeMultiWarehouses.filter(
+                                  (w) =>
+                                    w.id !== rowLocId &&
+                                    (availableByLocationProduct[w.id]?.[product.id] ?? 0) > 0,
+                                )
+                              : [];
 
                           return (
                             <tr key={index} className="hover:bg-blue-50/20 transition-colors">
                               <td className="py-2 px-3 text-center font-mono text-[11px] text-slate-400 whitespace-nowrap">
                                 {index + 1}
                               </td>
-                              <td className="py-2 px-2.5 w-44">
+                              {multiWarehouseMode && (
+                                <td className="py-2 px-2 w-40">
+                                  <select
+                                    value={rowLocId}
+                                    onChange={(e) => updateLine(index, { locationId: e.target.value })}
+                                    required
+                                    className="w-full min-w-0 truncate px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  >
+                                    <option value="">Choose warehouse…</option>
+                                    {activeMultiWarehouses.map((wh) => {
+                                      const avail = product && hasCurrentAvailability
+                                        ? availableByLocationProduct[wh.id]?.[product.id] ?? 0
+                                        : undefined;
+                                      return (
+                                        <option key={wh.id} value={wh.id}>
+                                          {avail !== undefined
+                                            ? `${wh.name} (${avail})`
+                                            : wh.name}
+                                        </option>
+                                      );
+                                    })}
+                                  </select>
+                                </td>
+                              )}
+                              <td className="py-2 px-2 w-36">
                                 <select
                                   value={line.subcategoryId || line.categoryId || ''}
                                   onChange={(e) => {
@@ -910,7 +1264,7 @@ export function CreateRequestForm() {
                                       });
                                     }
                                   }}
-                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  className="w-full min-w-0 truncate px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
                                 >
                                   <option value="">All Categories</option>
                                   {topLevelCategories.map((root) => {
@@ -935,7 +1289,7 @@ export function CreateRequestForm() {
                                   })}
                                 </select>
                               </td>
-                              <td className="py-2 px-2.5">
+                              <td className="py-2 px-2 min-w-0">
                                 <FilterableProductSelect
                                   value={line.productId}
                                   onChange={(nextProductId) => handleProductChange(index, nextProductId)}
@@ -948,18 +1302,35 @@ export function CreateRequestForm() {
                                   required
                                 />
                               </td>
-                              <td className="py-2 px-3 text-center whitespace-nowrap">
+                              <td className="py-2 px-3 text-center">
                                 {product ? (
                                   availableBase !== undefined ? (
-                                    availableBase > 0 ? (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono whitespace-nowrap">
-                                        {availableInSelectedUnit?.toLocaleString(undefined, { maximumFractionDigits: precision }) ?? availableBase} {selectedUnit?.unitName || product.baseUnit}
-                                      </span>
-                                    ) : (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
-                                        0 avail
-                                      </span>
-                                    )
+                                    <div className="space-y-1 flex flex-col items-center">
+                                      {availableBase > 0 ? (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono whitespace-nowrap">
+                                          {availableInSelectedUnit?.toLocaleString(undefined, { maximumFractionDigits: precision }) ?? availableBase} {selectedUnit?.unitName || product.baseUnit}
+                                        </span>
+                                      ) : (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+                                          0 avail
+                                        </span>
+                                      )}
+                                      {otherStockedWarehouses.length > 0 && (
+                                        <div className="flex flex-wrap justify-center gap-1">
+                                          {otherStockedWarehouses.map((ow) => (
+                                            <button
+                                              key={ow.id}
+                                              type="button"
+                                              onClick={() => updateLine(index, { locationId: ow.id })}
+                                              className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100"
+                                              title={`Switch line to ${ow.name}`}
+                                            >
+                                              {ow.name}: {availableByLocationProduct[ow.id]?.[product.id] ?? 0}
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
                                   ) : (
                                     <span className="text-slate-400 font-mono text-[11px]">-</span>
                                   )
@@ -975,7 +1346,7 @@ export function CreateRequestForm() {
                                   </select>
                                 ) : <span className="text-xs text-slate-400">Usable</span>}
                               </td>
-                              <td className="py-2 px-3 w-28 whitespace-nowrap">
+                              <td className="py-2 px-2 w-24 whitespace-nowrap">
                                 <input
                                   type="number"
                                   inputMode="decimal"
@@ -993,16 +1364,16 @@ export function CreateRequestForm() {
                                   }}
                                   required
                                   placeholder="0"
-                                  className="w-full min-w-[75px] px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs text-right"
+                                  className="w-full min-w-0 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs text-right"
                                 />
                               </td>
-                              <td className="py-2 px-3 w-32 whitespace-nowrap">
+                              <td className="py-2 px-2 w-28 whitespace-nowrap">
                                 <select
                                   value={line.unitId}
                                   onChange={(e) => updateLine(index, { unitId: e.target.value })}
                                   disabled={!activeUnits.length}
                                   required
-                                  className="w-full min-w-[100px] px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  className="w-full min-w-0 truncate px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
                                 >
                                   <option value="">Unit...</option>
                                   {activeUnits.map((u) => (
@@ -1047,9 +1418,12 @@ export function CreateRequestForm() {
                     const activeUnits = product?.units?.filter((unit) => unit.status !== 'SUPERSEDED') || [];
                     const precision = product?.quantityPrecision ?? 0;
                     const selectedUnit = activeUnits.find((unit) => unit.id === line.unitId);
-                    const hasCurrentAvailability = !isLoadingStock && stockLoadedForLocation === locationId;
+                    const rowLocId = multiWarehouseMode ? (line.locationId || '') : locationId;
+                    const hasCurrentAvailability = !isLoadingStock && Boolean(activeScopeKey) && stockLoadedForLocation === activeScopeKey;
                     const availableBase = product && hasCurrentAvailability
-                      ? availableByProduct[product.id]
+                      ? (multiWarehouseMode
+                          ? (rowLocId ? availableByLocationProduct[rowLocId]?.[product.id] ?? 0 : undefined)
+                          : availableByProduct[product.id])
                       : undefined;
                     const availableInSelectedUnit = availableBase === undefined
                       ? undefined
@@ -1096,6 +1470,28 @@ export function CreateRequestForm() {
                         </div>
 
                         {/* Catalog filters narrow the product list while retaining stock-out availability rules. */}
+                        {multiWarehouseMode && (
+                          <Select
+                            label="Warehouse"
+                            value={rowLocId}
+                            onChange={(e) => updateLine(index, { locationId: e.target.value })}
+                            required
+                          >
+                            <option value="">Choose warehouse…</option>
+                            {activeMultiWarehouses.map((wh) => {
+                              const avail = product && hasCurrentAvailability
+                                ? availableByLocationProduct[wh.id]?.[product.id] ?? 0
+                                : undefined;
+                              return (
+                                <option key={wh.id} value={wh.id}>
+                                  {direction === 'STOCK_OUT' && avail !== undefined
+                                    ? `${wh.name} (${avail} avail)`
+                                    : wh.name}
+                                </option>
+                              );
+                            })}
+                          </Select>
+                        )}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <Select
                             label="Category"
@@ -1189,7 +1585,7 @@ export function CreateRequestForm() {
                     type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={() => setLines((current) => [...current, blankLine()])}
+                    onClick={() => setLines((current) => [...current, createRowWithDefaultCategory()])}
                     className="w-full py-2.5 border-dashed"
                   >
                     <svg className="w-4 h-4 mr-1.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1246,12 +1642,68 @@ export function CreateRequestForm() {
             >
               {editingDraftId
                 ? 'Save Changes & Send for Approval'
-                : direction === 'STOCK_IN' && user?.role === 'PROJECT_ADMIN'
-                  ? 'Submit Received Stock for Approval →'
-                  : 'Send for Approval →'}
+                : multiWarehouseMode
+                  ? 'Send Requests to Stores →'
+                  : direction === 'STOCK_IN' && user?.role === 'PROJECT_ADMIN'
+                    ? 'Submit Received Stock for Approval →'
+                    : 'Send for Approval →'}
             </Button>
           </div>
         </form>
+      )}
+
+      {createdRequestsSummary && (
+        <Card className="border-emerald-200 bg-emerald-50/40">
+          <CardHeader>
+            <CardTitle className="text-emerald-950">
+              Multi-Warehouse Requests Created ({createdRequestsSummary.length})
+            </CardTitle>
+            <CardDescription className="text-emerald-800">
+              Each warehouse received its own separate request for independent review, approval, and inventory reservation.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="divide-y divide-emerald-100 rounded-xl border border-emerald-200 bg-white">
+              {createdRequestsSummary.map((item) => (
+                <div key={item.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div>
+                    <div className="font-semibold text-slate-900">
+                      {item.locationName} · {item.lineCount} item{item.lineCount === 1 ? '' : 's'}
+                    </div>
+                    <div className="text-slate-500">
+                      Status: <span className="font-semibold text-slate-700">{item.status.replaceAll('_', ' ')}</span>
+                      {item.error && <span className="text-rose-600 ml-2">({item.error})</span>}
+                    </div>
+                  </div>
+                  <Link
+                    href={`/requests/${item.id}${item.isStockOut ? '?challan=true' : ''}`}
+                    className="font-semibold text-blue-600 hover:text-blue-800 underline shrink-0"
+                  >
+                    Open Request →
+                  </Link>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setCreatedRequestsSummary(null);
+                  setLines([createRowWithDefaultCategory()]);
+                }}
+              >
+                Create Another Batch
+              </Button>
+              <Link href="/requests">
+                <Button type="button" variant="primary" size="sm">
+                  View All Requests →
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       <BillScannerModal
@@ -1261,7 +1713,14 @@ export function CreateRequestForm() {
         locationId={locationId}
         locations={availableLocations}
         onLocationChange={(nextId) => setLocationId(nextId)}
-        products={selectableProducts}
+        multiWarehouseMode={multiWarehouseMode}
+        selectedLocationIds={selectedWarehouseIds}
+        availableByLocationProduct={availableByLocationProduct}
+        onMultiWarehouseChange={(enabled, ids) => {
+          setMultiWarehouseMode(enabled);
+          setSelectedWarehouseIds(ids);
+        }}
+        products={products}
         onApply={handleApplyScannedBill}
       />
     </div>

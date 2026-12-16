@@ -457,6 +457,40 @@ describe('BackupsService', () => {
       );
     });
 
+    it('redacts all encrypted and masked AI API keys from exported database dumps', async () => {
+      mockPrisma.systemSetting.findMany.mockResolvedValue([
+        {
+          key: 'ai_openrouter_settings',
+          valueJson: {
+            enabled: true,
+            providerPreference: 'AUTO',
+            geminiModel: 'gemini-2.5-flash',
+            apiKeyEncrypted: 'enc-openrouter-secret',
+            apiKeyMasked: 'sk-or-...1234',
+            geminiApiKeyEncrypted: 'enc-gemini-secret',
+            geminiApiKeyMasked: 'AIzaSy...5678',
+            openaiApiKeyEncrypted: 'enc-openai-secret',
+            openaiApiKeyMasked: 'sk-pro...9012',
+          },
+        },
+      ]);
+
+      const result = await service.exportFullDatabase(mockSuperAdmin as any);
+      const exportedAiSetting = result.data.systemSettings[0].valueJson as Record<string, unknown>;
+
+      expect(exportedAiSetting.enabled).toBe(true);
+      expect(exportedAiSetting.geminiModel).toBe('gemini-2.5-flash');
+      expect(exportedAiSetting.apiKeyEncrypted).toBeUndefined();
+      expect(exportedAiSetting.apiKeyMasked).toBeUndefined();
+      expect(exportedAiSetting.geminiApiKeyEncrypted).toBeUndefined();
+      expect(exportedAiSetting.geminiApiKeyMasked).toBeUndefined();
+      expect(exportedAiSetting.openaiApiKeyEncrypted).toBeUndefined();
+      expect(exportedAiSetting.openaiApiKeyMasked).toBeUndefined();
+      expect(result.jsonString).not.toContain('enc-gemini-secret');
+      expect(result.jsonString).not.toContain('enc-openai-secret');
+      expect(result.jsonString).not.toContain('enc-openrouter-secret');
+    });
+
     it('generates a ZIP archive containing all 6 Excel operational reports and database dump', async () => {
       const mockReportsService = {
         generateReport: vi.fn().mockResolvedValue({
