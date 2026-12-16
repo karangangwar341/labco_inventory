@@ -197,6 +197,7 @@ export const endpoints = {
       return qs ? `/departments/issues?${qs}` : "/departments/issues";
     },
     issueById: (id: string) => `/departments/issues/${id}`,
+    scanIndent: () => "/departments/issues/scan-indent",
     issueDraft: () => "/departments/issues/draft",
     issueBatches: (params?: { status?: string }) => {
       const q = new URLSearchParams();

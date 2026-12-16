@@ -25,7 +25,12 @@ export interface PreparedDocumentPayload {
     rawName: string;
     categoryHint?: string | null;
     quantity: number;
+    requestedQuantity?: number;
+    suppliedQuantity?: number;
     unit?: string | null;
+    department?: string | null;
+    indentNumber?: string | null;
+    notes?: string | null;
   }>;
 }
 
@@ -201,12 +206,37 @@ export async function prepareDocumentForScan(
     const structuredItems: NonNullable<PreparedDocumentPayload['structuredItems']> = [];
     for (const row of rows) {
       const rawName = pickField(row, ['productname', 'product', 'itemname', 'item', 'description', 'particulars', 'material', 'name']);
-      const qtyRaw = pickField(row, ['quantity', 'qty', 'count', 'nos', 'amountqty']);
-      const quantity = Number(qtyRaw.replace(/,/g, ''));
-      if (!rawName || !Number.isFinite(quantity) || quantity <= 0) continue;
+      const reqRaw = pickField(row, ['requestedqty', 'requestedquantity', 'reqqty', 'indentedqty', 'requested']);
+      const supRaw = pickField(row, ['suppliedqty', 'suppliedquantity', 'issuedqty', 'issuedquantity', 'supplyqty', 'supplied', 'issued']);
+      const qtyRaw = pickField(row, ['quantity', 'qty', 'count', 'nos', 'amountqty']) || supRaw || reqRaw;
+      const requestedQuantity = Number(reqRaw.replace(/,/g, ''));
+      const suppliedQuantity = Number(supRaw.replace(/,/g, ''));
+      const baseQty = Number(qtyRaw.replace(/,/g, ''));
+      const quantity =
+        Number.isFinite(suppliedQuantity) && suppliedQuantity > 0
+          ? suppliedQuantity
+          : Number.isFinite(baseQty) && baseQty > 0
+            ? baseQty
+            : Number.isFinite(requestedQuantity) && requestedQuantity > 0
+              ? requestedQuantity
+              : 0;
+      if (!rawName || quantity <= 0) continue;
       const categoryHint = pickField(row, ['category', 'subcategory', 'brand', 'group']) || null;
       const unit = pickField(row, ['unit', 'uom', 'unitname', 'pack']) || null;
-      structuredItems.push({ rawName, categoryHint, quantity, unit });
+      const department = pickField(row, ['department', 'dept', 'ward', 'section', 'receivingdept']) || null;
+      const indentNumber = pickField(row, ['indentno', 'indentnumber', 'indent', 'slipno', 'reqno']) || null;
+      const notes = pickField(row, ['notes', 'note', 'remarks', 'remark']) || null;
+      structuredItems.push({
+        rawName,
+        categoryHint,
+        quantity,
+        ...(Number.isFinite(requestedQuantity) && requestedQuantity > 0 ? { requestedQuantity } : {}),
+        ...(Number.isFinite(suppliedQuantity) && suppliedQuantity >= 0 ? { suppliedQuantity } : {}),
+        unit,
+        ...(department ? { department } : {}),
+        ...(indentNumber ? { indentNumber } : {}),
+        ...(notes ? { notes } : {}),
+      });
     }
 
     if (structuredItems.length > 0) {

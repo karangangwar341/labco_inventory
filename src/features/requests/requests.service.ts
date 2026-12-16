@@ -96,6 +96,7 @@ export const requestsService = {
     direction?: 'STOCK_IN' | 'STOCK_OUT';
     locationId?: string;
     locationIds?: string[];
+    allowVisionFallback?: boolean;
   }) => {
     return apiClient.post<{
       provider: 'gemini' | 'openai' | 'openrouter' | 'local-fallback';
@@ -104,6 +105,7 @@ export const requestsService = {
       directFullCatalog: boolean;
       needsClientOcr: boolean;
       needsRenderedPdfImages: boolean;
+      needsVisionRetry?: boolean;
       invoiceReference: string | null;
       totalLinesParsed: number;
       tokenUsage?: {

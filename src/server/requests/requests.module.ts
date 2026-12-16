@@ -25,6 +25,14 @@ import { BillScanService } from './bill-scan.service';
     BillScanService,
   ],
   controllers: [RequestsController],
-  exports: [ReservationsService, RequestsService, AiSettingsService, BillScanService],
+  exports: [
+    ReservationsService,
+    RequestsService,
+    AiSettingsService,
+    BillTableParserService,
+    CatalogMatcherService,
+    OpenRouterBillExtractorService,
+    BillScanService,
+  ],
 })
 export class RequestsModule {}

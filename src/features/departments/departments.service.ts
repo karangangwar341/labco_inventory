@@ -25,6 +25,84 @@ export const departmentsService = {
   submitIssueBatch: async (id: string): Promise<DepartmentIssueBatch> =>
     apiClient.post<DepartmentIssueBatch>(endpoints.departments.submitIssueBatch(id)),
 
+  scanIndent: async (payload: {
+    projectId?: string;
+    files?: Array<{ mimeType: string; dataUrl: string; filename?: string }>;
+    images?: string[];
+    extractedText?: string;
+    tokens?: Array<{ text: string; x: number; y: number; width?: number; height?: number; page?: number }>;
+    structuredItems?: Array<{
+      rawName: string;
+      categoryHint?: string | null;
+      quantity: number;
+      requestedQuantity?: number;
+      suppliedQuantity?: number;
+      unit?: string | null;
+      department?: string | null;
+      indentNumber?: string | null;
+      notes?: string | null;
+    }>;
+    allowVisionFallback?: boolean;
+  }) => {
+    return apiClient.post<{
+      provider: 'gemini' | 'openai' | 'openrouter' | 'local-fallback';
+      model: string;
+      directFullCatalog: boolean;
+      needsClientOcr: boolean;
+      needsRenderedPdfImages: boolean;
+      needsVisionRetry?: boolean;
+      indentNumber: string | null;
+      suggestedDepartmentId: string | null;
+      suggestedDepartmentName: string | null;
+      departmentNameRaw: string | null;
+      totalLinesParsed: number;
+      tokenUsage?: {
+        promptTokens: number;
+        completionTokens: number;
+        totalTokens: number;
+      };
+      lines: Array<{
+        lineIndex: number;
+        rawName: string;
+        extractedUnit: string | null;
+        requestedQuantity: number;
+        suppliedQuantity: number;
+        selectedDepartmentId: string | null;
+        selectedDepartmentName: string | null;
+        departmentNameRaw: string | null;
+        selectedProductId: string | null;
+        selectedProductName: string | null;
+        selectedUnitId: string | null;
+        selectedUnitName: string | null;
+        availableBaseQty: number;
+        availableInSelectedUnit: number;
+        confidence: number;
+        matchType: 'AI_SELECTED' | 'EXACT' | 'NEAREST' | 'UNMATCHED';
+        notes: string | null;
+        warnings: string[];
+        topCandidates: Array<{
+          productId: string;
+          productName: string;
+          brand: string | null;
+          categoryId: string;
+          subcategoryId: string | null;
+          categoryLabel: string;
+          score: number;
+          matchType: 'EXACT' | 'NEAREST';
+          matchedUnitId: string | null;
+          matchedUnitName: string | null;
+          units: Array<{
+            unitId: string;
+            unitName: string;
+            isBaseUnit: boolean;
+            conversionToBase: number;
+          }>;
+          availableQty?: number;
+        }>;
+      }>;
+    }>(endpoints.departments.scanIndent(), payload);
+  },
+
   getDepartments: async (projectId?: string): Promise<Department[]> => {
     return apiClient.get<Department[]>(endpoints.departments.list({ projectId }));
   },

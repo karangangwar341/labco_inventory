@@ -405,6 +405,13 @@ paths:
       responses:
         "200": { description: Rejected; inventory unchanged }
         "403": { description: Super Admin only }
+  /departments/issues/scan-indent:
+    post:
+      summary: Extract department indent form number, receiving department(s), requested/supplied quantities, and matched project store items from an uploaded physical indent slip (image, PDF, CSV/Excel). Returns reviewable suggestions without modifying draft or finalized stock.
+      responses:
+        "200": { description: Indent line suggestions with department, indentNumber, requestedQuantity, suppliedQuantity, and available store stock }
+        "400": { description: Missing upload content or invalid project scope }
+        "403": { description: Project Admin or Super Admin only; cross-project access forbidden }
   /departments/issues/draft:
     post:
       summary: Get or create the Project Admin's single open daily department issue draft for their project.

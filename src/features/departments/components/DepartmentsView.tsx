@@ -15,6 +15,7 @@ import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { departmentsService } from '../departments.service';
 import { Department, DepartmentIssue } from '../departments.types';
+import { IndentScannerModal, type ScannedIndentAutoFillLine } from './IndentScannerModal';
 import { queryKeys } from '../../../lib/query/query-keys';
 import { invalidation } from '../../../lib/query/invalidation';
 import { useAuth } from '../../auth/auth.store';
@@ -77,6 +78,10 @@ export function DepartmentsView() {
   const [newIndentNumber, setNewIndentNumber] = useState('');
   const [newIndentDeptId, setNewIndentDeptId] = useState('');
   const [pendingNewIndent, setPendingNewIndent] = useState<{ indentNumber: string; departmentId: string } | null>(null);
+
+  // Physical Indent Form Scanner Modal State
+  const [isIndentScannerOpen, setIsIndentScannerOpen] = useState(false);
+  const [isApplyingScannedIndent, setIsApplyingScannedIndent] = useState(false);
 
   // Open / Close State for Indent Forms
   const [openDraftIndents, setOpenDraftIndents] = useState<Record<string, boolean>>({});
@@ -331,6 +336,58 @@ export function DepartmentsView() {
   const indentRowUnits = selectedIndentRowProduct?.units?.filter((u) => u.status !== 'SUPERSEDED') || [];
   const effectiveIndentRowUnitId = indentRowUnitId || indentRowUnits.find((u) => u.isBaseUnit)?.id || indentRowUnits[0]?.id || '';
   const selectedIndentRowStock = getProductStockInfo(effectiveIndentRowProductId, effectiveIndentRowUnitId);
+
+  // Bulk-append scanned physical indent lines into today's open daily draft
+  const handleApplyScannedIndent = async (payload: {
+    indentNumber: string;
+    lines: ScannedIndentAutoFillLine[];
+  }) => {
+    setErrorMsg(null);
+    if (payload.lines.length === 0) return;
+
+    setIsApplyingScannedIndent(true);
+    try {
+      const draft = issueDraftQuery.data ?? (await departmentsService.getOpenIssueBatch());
+      const existingLines = (draft.issues || []).map((line) => {
+        const fallbackUnitId =
+          catalogProducts.find((p) => p.id === line.productId)?.units?.find((u) => u.isBaseUnit)?.id ||
+          catalogProducts.find((p) => p.id === line.productId)?.units?.[0]?.id ||
+          '';
+        return {
+          departmentId: line.departmentId,
+          indentNumber: line.indentNumber || 'N/A',
+          productId: line.productId,
+          requestedQuantity: Number(line.requestedQuantity ?? line.quantity),
+          quantity: Number(line.quantity),
+          unitId: line.unit?.id || (line as DepartmentIssue & { unitId?: string }).unitId || fallbackUnitId,
+          notes: line.notes || undefined,
+        };
+      });
+
+      const mergedLines = [...existingLines, ...payload.lines];
+      const updated = await departmentsService.saveIssueBatchLines(draft.id, mergedLines);
+      queryClient.setQueryData(queryKeys.departments.issueDraft(user?.projectId || user?.id), updated);
+
+      setPendingNewIndent(null);
+      setOpenDraftIndents((prev) => {
+        const next = { ...prev };
+        for (const l of payload.lines) {
+          next[`${l.indentNumber}:::${l.departmentId}`] = true;
+        }
+        return next;
+      });
+      setActionSuccess(
+        `Added ${payload.lines.length} item${payload.lines.length === 1 ? '' : 's'} from Indent "${payload.indentNumber}" to today's draft.`,
+      );
+      setTimeout(() => setActionSuccess(null), 5000);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not add scanned indent lines to draft.',
+      );
+    } finally {
+      setIsApplyingScannedIndent(false);
+    }
+  };
 
   // Add line to an indent form
   const handleAddTabularLine = async (indentNumber: string, departmentId: string) => {
@@ -697,7 +754,18 @@ export function DepartmentsView() {
         actions={
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {activeTab === 'ISSUES' && (role === 'PROJECT_ADMIN' || role === 'SUPER_ADMIN') && (
-              <div className="flex flex-1 sm:flex-none items-center gap-2 w-full sm:w-auto">
+              <div className="flex flex-wrap flex-1 sm:flex-none items-center gap-2 w-full sm:w-auto">
+                <Button
+                  variant="secondary"
+                  className="flex-1 sm:flex-none text-xs font-semibold"
+                  disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
+                  onClick={() => {
+                    setErrorMsg(null);
+                    setIsIndentScannerOpen(true);
+                  }}
+                >
+                  Upload Indent Slip (Auto-Fill)
+                </Button>
                 <Button
                   variant="secondary"
                   className="flex-1 sm:flex-none text-xs font-semibold"
@@ -863,6 +931,18 @@ export function DepartmentsView() {
                       disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
                       onClick={() => {
                         setErrorMsg(null);
+                        setIsIndentScannerOpen(true);
+                      }}
+                    >
+                      Upload Indent Slip
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="text-xs font-semibold"
+                      disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
+                      onClick={() => {
+                        setErrorMsg(null);
                         setIsNewIndentBarOpen(true);
                         setNewIndentDeptId(activeDepartments[0]?.id || '');
                       }}
@@ -887,7 +967,7 @@ export function DepartmentsView() {
                 }
               >
                 <div className="flex items-center gap-2">
-                  <CardTitle>Today"™s Department Issue Draft</CardTitle>
+                  <CardTitle>Today&apos;s Department Issue Draft</CardTitle>
                   <Badge variant={issueDraftQuery.data?.status === 'DRAFT' ? 'neutral' : 'success'}>
                     {issueDraftQuery.data?.status || 'DRAFT'}
                   </Badge>
@@ -995,7 +1075,18 @@ export function DepartmentsView() {
                     <p className="text-slate-500 max-w-md mx-auto">
                       Each department has its own physical indent form. Start an indent sheet for a department below to begin entering items row-by-row without popup modals.
                     </p>
-                    <div className="pt-2">
+                    <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={!activeDepartments.length}
+                        onClick={() => {
+                          setErrorMsg(null);
+                          setIsIndentScannerOpen(true);
+                        }}
+                      >
+                        Upload Physical Indent Slip
+                      </Button>
                       <Button
                         variant="primary"
                         size="sm"
@@ -1637,6 +1728,18 @@ export function DepartmentsView() {
           </div>
         </div>
       )}
+
+      {/* Physical Indent Form Auto-Fill Scanner */}
+      <IndentScannerModal
+        isOpen={isIndentScannerOpen}
+        onClose={() => setIsIndentScannerOpen(false)}
+        projectId={issueDraftQuery.data?.projectId || user?.projectId || undefined}
+        departments={activeDepartments}
+        products={catalogProducts}
+        balances={balances}
+        isApplying={isApplyingScannedIndent}
+        onApply={handleApplyScannedIndent}
+      />
 
       {/* New Department Registration Modal */}
       <Modal

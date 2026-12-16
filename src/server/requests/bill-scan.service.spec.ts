@@ -862,4 +862,82 @@ describe('Bill Scanning, OpenRouter Settings & Top-5 Catalog Matching', () => {
     expect(prodResult.invoiceReference).toBe('PROD-1');
     expect(prodResult.lines[0].selectedProductId).toBe('p-hcl');
   });
+
+  it('flags needsVisionRetry when textOnlyOcrMode has >10% unmatched lines and passes image on allowVisionFallback', async () => {
+    const openaiEnc = aiSettingsService.encryptSecret('sk-proj-OpenAiTestKey12345');
+    mockPrisma.systemSetting.findUnique.mockResolvedValue({
+      valueJson: {
+        enabled: true,
+        providerPreference: 'OPENAI',
+        textOnlyOcrMode: true,
+        openaiModel: 'gpt-4.1-mini',
+        openaiApiKeyEncrypted: openaiEnc,
+      },
+    });
+
+    const fetchMock = vi
+      .fn()
+      // 1st call: text-only OCR returns 1 matched + 1 unmatched = 50% (>10%) failure
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  invoiceReference: 'OCR-1',
+                  items: [
+                    { rawName: 'Hydrochloric Acid 37%', quantity: 2, unit: 'Bottle', productIndex: 0, unitIndex: 0, confidence: 0.95 },
+                    { rawName: 'Garbled Ocr Noise', quantity: 1, unit: 'pcs', productIndex: null, unitIndex: null, confidence: 0 },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      })
+      // 2nd call: allowVisionFallback=true passes image directly and matches 2/2
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  invoiceReference: 'VIS-1',
+                  items: [
+                    { rawName: 'Hydrochloric Acid 37%', quantity: 2, unit: 'Bottle', productIndex: 0, unitIndex: 0, confidence: 0.99 },
+                    { rawName: 'Borosilicate Beaker 250ml', quantity: 1, unit: 'pcs', productIndex: 4, unitIndex: 0, confidence: 0.98 },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const ocrResult = await billScanService.scanBill(
+      { extractedText: '1 Hydrochloric Acid 37% 2 Bottle\n2 Garbled Ocr Noise 1 pcs' },
+      superAdmin,
+    );
+    expect(ocrResult.needsVisionRetry).toBe(true);
+
+    const visionRetryResult = await billScanService.scanBill(
+      {
+        images: ['data:image/jpeg;base64,/9j/4AAQSkZJRg=='],
+        allowVisionFallback: true,
+      },
+      superAdmin,
+    );
+
+    vi.unstubAllGlobals();
+
+    const retryBody = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
+    const retryParts = retryBody.messages[1].content as Array<{ type: string }>;
+    expect(retryParts.some((p) => p.type === 'image_url')).toBe(true);
+    expect(visionRetryResult.needsVisionRetry).toBeUndefined();
+    expect(visionRetryResult.lines).toHaveLength(2);
+    expect(visionRetryResult.lines[1].selectedProductId).toBe('p-beaker');
+  });
 });

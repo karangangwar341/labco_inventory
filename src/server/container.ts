@@ -23,6 +23,7 @@ import { UsersService } from './users/users.service';
 import { ProjectsService } from './organization/projects.service';
 import { WarehousesService } from './organization/warehouses.service';
 import { StaffService } from './staff/staff.service';
+import { IndentScanService } from './departments/indent-scan.service';
 import { AiSettingsService } from './requests/ai-settings.service';
 import { BillTableParserService } from './requests/bill-table-parser.service';
 import { CatalogMatcherService } from './requests/catalog-matcher.service';
@@ -58,6 +59,7 @@ class AppContainer {
   private _warehousesService?: WarehousesService;
   private _staffService?: StaffService;
   private _aiSettingsService?: AiSettingsService;
+  private _indentScanService?: IndentScanService;
   private _billTableParserService?: BillTableParserService;
   private _catalogMatcherService?: CatalogMatcherService;
   private _openRouterBillExtractorService?: OpenRouterBillExtractorService;
@@ -211,6 +213,16 @@ class AppContainer {
 
   get staffService(): StaffService {
     return (this._staffService ??= new StaffService(this.prisma));
+  }
+
+  get indentScanService(): IndentScanService {
+    return (this._indentScanService ??= new IndentScanService(
+      this.prisma,
+      this.aiSettingsService,
+      this.openRouterBillExtractorService,
+      this.billTableParserService,
+      this.catalogMatcherService,
+    ));
   }
 
   get aiSettingsService(): AiSettingsService {

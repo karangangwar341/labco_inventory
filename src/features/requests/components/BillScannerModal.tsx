@@ -218,11 +218,12 @@ export function BillScannerModal({
       });
 
       let fallbackImages = prepared.images;
+      const fallbackFiles = prepared.files;
 
       if (response.needsRenderedPdfImages) {
         const rendered = await renderPdfForFallback(file, setStatusMessage);
         fallbackImages = rendered.images;
-        setStatusMessage('Analyzing rendered PDF pages with AI...');
+        setStatusMessage('Reading PDF pages...');
         response = await requestsService.scanBill({
           images: rendered.images,
           extractedText: rendered.extractedText,
@@ -235,7 +236,7 @@ export function BillScannerModal({
 
       if (response.needsClientOcr && fallbackImages && fallbackImages.length > 0) {
         const ocr = await runBrowserOcrFallback(fallbackImages, setStatusMessage);
-        setStatusMessage('Parsing OCR text & matching catalog...');
+        setStatusMessage('Matching items...');
         response = await requestsService.scanBill({
           extractedText: ocr.rawText,
           tokens: ocr.tokens,
@@ -243,6 +244,25 @@ export function BillScannerModal({
           locationId: !isMultiActive ? (activeScanLocationIds[0] || undefined) : undefined,
           locationIds: activeScanLocationIds.length > 0 ? activeScanLocationIds : undefined,
         });
+      }
+
+      if (
+        response.needsVisionRetry &&
+        ((fallbackImages && fallbackImages.length > 0) ||
+          (fallbackFiles && fallbackFiles.length > 0))
+      ) {
+        setStatusMessage('Checking bill image for missing items...');
+        const visionRetryResponse = await requestsService.scanBill({
+          files: fallbackFiles,
+          images: fallbackImages,
+          direction,
+          allowVisionFallback: true,
+          locationId: !isMultiActive ? (activeScanLocationIds[0] || undefined) : undefined,
+          locationIds: activeScanLocationIds.length > 0 ? activeScanLocationIds : undefined,
+        });
+        if (visionRetryResponse.lines.length > 0 || response.lines.length === 0) {
+          response = visionRetryResponse;
+        }
       }
 
       setScanMeta({

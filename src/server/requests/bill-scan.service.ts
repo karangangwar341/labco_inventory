@@ -29,6 +29,7 @@ export interface ScanBillRequestDto {
   direction?: 'STOCK_IN' | 'STOCK_OUT';
   locationId?: string;
   locationIds?: string[];
+  allowVisionFallback?: boolean;
 }
 
 export interface ScannedBillLineDto {
@@ -60,6 +61,7 @@ export interface ScanBillResponseDto {
   directFullCatalog: boolean;
   needsClientOcr: boolean;
   needsRenderedPdfImages: boolean;
+  needsVisionRetry?: boolean;
   invoiceReference: string | null;
   totalLinesParsed: number;
   tokenUsage?: AiTokenUsage;
@@ -77,14 +79,27 @@ export class BillScanService {
     private readonly catalogMatcher: CatalogMatcherService,
   ) {}
 
-  private formatResponseForEnv(res: ScanBillResponseDto): ScanBillResponseDto {
-    if (process.env.NODE_ENV !== 'production') {
-      return res;
+  private formatResponseForEnv(
+    res: ScanBillResponseDto,
+    options?: { checkVisionRetry?: boolean },
+  ): ScanBillResponseDto {
+    let enriched = res;
+    if (options?.checkVisionRetry) {
+      const unmatchedCount = res.lines.filter((l) => !l.selectedProductId).length;
+      const failureRate = res.lines.length === 0 ? 1 : unmatchedCount / res.lines.length;
+      if (failureRate > 0.1) {
+        enriched = { ...res, needsVisionRetry: true };
+      }
     }
-    const { tokenUsage: _omitUsage, ...rest } = res;
+
+    if (process.env.NODE_ENV !== 'production') {
+      return enriched;
+    }
+    const { tokenUsage: _omitUsage, ...rest } = enriched;
+    void _omitUsage;
     return {
       ...rest,
-      model: res.provider === 'local-fallback' ? 'local' : 'ai',
+      model: enriched.provider === 'local-fallback' ? 'local' : 'ai',
       directFullCatalog: false,
     };
   }
@@ -187,8 +202,15 @@ export class BillScanService {
       (p) => p === 'gemini' || p === 'openai',
     );
 
+    const useTextOnlyOcr = Boolean(
+      config.enabled && config.textOnlyOcrMode && !dto.allowVisionFallback,
+    );
+    const shouldCheckVisionRetry = Boolean(
+      useTextOnlyOcr && !hasStructured && config.providerOrder.length > 0,
+    );
+
     // Text-Only OCR Mode: extract text locally in browser first, never upload images/PDFs to AI
-    if (config.enabled && config.textOnlyOcrMode && !hasStructured && !hasText && !hasTokens) {
+    if (useTextOnlyOcr && !hasStructured && !hasText && !hasTokens) {
       if (hasPdfFile && !hasImages) {
         return {
           provider: 'local-fallback',
@@ -260,8 +282,8 @@ export class BillScanService {
       aiCatalog.length <= DIRECT_FULL_CATALOG_MAX_PRODUCTS
     ) {
       const directResult = await this.openRouterExtractor.extractAndMatchDirect({
-        files: config.textOnlyOcrMode ? undefined : dto.files,
-        images: config.textOnlyOcrMode ? undefined : dto.images,
+        files: useTextOnlyOcr ? undefined : dto.files,
+        images: useTextOnlyOcr ? undefined : dto.images,
         extractedText: effectiveText,
         structuredItems: dto.structuredItems,
         catalogProducts: aiCatalog,
@@ -384,18 +406,21 @@ export class BillScanService {
           };
         });
 
-        return this.formatResponseForEnv({
-          provider: directResult.provider,
-          model: directResult.modelUsed,
-          rerankApplied: true,
-          directFullCatalog: true,
-          needsClientOcr: false,
-          needsRenderedPdfImages: false,
-          invoiceReference: directResult.invoiceReference,
-          totalLinesParsed: lines.length,
-          ...(directResult.tokenUsage ? { tokenUsage: directResult.tokenUsage } : {}),
-          lines,
-        });
+        return this.formatResponseForEnv(
+          {
+            provider: directResult.provider,
+            model: directResult.modelUsed,
+            rerankApplied: true,
+            directFullCatalog: true,
+            needsClientOcr: false,
+            needsRenderedPdfImages: false,
+            invoiceReference: directResult.invoiceReference,
+            totalLinesParsed: lines.length,
+            ...(directResult.tokenUsage ? { tokenUsage: directResult.tokenUsage } : {}),
+            lines,
+          },
+          { checkVisionRetry: shouldCheckVisionRetry },
+        );
       }
     }
 
@@ -429,8 +454,8 @@ export class BillScanService {
     let tokenUsage: AiTokenUsage | undefined;
     if (!parsed && config.enabled && config.providerOrder.length > 0) {
       const aiResult = await this.openRouterExtractor.extractBillItems({
-        files: config.textOnlyOcrMode ? undefined : dto.files,
-        images: config.textOnlyOcrMode ? undefined : dto.images,
+        files: useTextOnlyOcr ? undefined : dto.files,
+        images: useTextOnlyOcr ? undefined : dto.images,
         extractedText: effectiveText,
         config,
       });
@@ -485,17 +510,20 @@ export class BillScanService {
     }
 
     if (!parsed || parsed.items.length === 0) {
-      return {
-        provider,
-        model,
-        rerankApplied: false,
-        directFullCatalog: false,
-        needsClientOcr: false,
-        needsRenderedPdfImages: false,
-        invoiceReference: parsed?.invoiceReference || null,
-        totalLinesParsed: 0,
-        lines: [],
-      };
+      return this.formatResponseForEnv(
+        {
+          provider,
+          model,
+          rerankApplied: false,
+          directFullCatalog: false,
+          needsClientOcr: false,
+          needsRenderedPdfImages: false,
+          invoiceReference: parsed?.invoiceReference || null,
+          totalLinesParsed: 0,
+          lines: [],
+        },
+        { checkVisionRetry: shouldCheckVisionRetry },
+      );
     }
 
     // Retrieve Top-15 fuzzy candidates (widen from 5 when AI reranks large catalogs)
@@ -635,17 +663,20 @@ export class BillScanService {
       };
     });
 
-    return this.formatResponseForEnv({
-      provider,
-      model,
-      rerankApplied,
-      directFullCatalog: false,
-      needsClientOcr: false,
-      needsRenderedPdfImages: false,
-      invoiceReference: parsed.invoiceReference,
-      totalLinesParsed: lines.length,
-      ...(tokenUsage ? { tokenUsage } : {}),
-      lines,
-    });
+    return this.formatResponseForEnv(
+      {
+        provider,
+        model,
+        rerankApplied,
+        directFullCatalog: false,
+        needsClientOcr: false,
+        needsRenderedPdfImages: false,
+        invoiceReference: parsed.invoiceReference,
+        totalLinesParsed: lines.length,
+        ...(tokenUsage ? { tokenUsage } : {}),
+        lines,
+      },
+      { checkVisionRetry: shouldCheckVisionRetry },
+    );
   }
 }
