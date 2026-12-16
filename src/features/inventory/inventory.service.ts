@@ -1,7 +1,13 @@
 import { apiClient } from '../../lib/api/client';
 import { endpoints } from '../../lib/api/endpoints';
 import { StockBalance, StockTransaction, InventoryFilterParams } from './inventory.types';
-import { StockLocationDto } from '../../types/api';
+import {
+  StockLocationDto,
+  DirectStockGridResponseDto,
+  DirectStockSetPayload,
+  DirectStockSetResponseDto,
+  DirectStockAuditEventDto,
+} from '../../types/api';
 
 export const inventoryService = {
   getLocations: async (): Promise<StockLocationDto[]> => {
@@ -18,5 +24,17 @@ export const inventoryService = {
 
   getTransactions: async (params?: { limit?: number; startDate?: string; endDate?: string }): Promise<StockTransaction[]> => {
     return apiClient.get<StockTransaction[]>(endpoints.inventory.transactions(params));
+  },
+
+  getDirectStockGrid: async (locationId?: string): Promise<DirectStockGridResponseDto> => {
+    return apiClient.get<DirectStockGridResponseDto>(endpoints.inventory.directStock(locationId));
+  },
+
+  applyDirectStockSet: async (payload: DirectStockSetPayload): Promise<DirectStockSetResponseDto> => {
+    return apiClient.post<DirectStockSetResponseDto>(endpoints.inventory.directStock(), payload);
+  },
+
+  getDirectStockAuditHistory: async (params?: { locationId?: string; limit?: number }): Promise<DirectStockAuditEventDto[]> => {
+    return apiClient.get<DirectStockAuditEventDto[]>(endpoints.inventory.directStockAudit(params));
   },
 };

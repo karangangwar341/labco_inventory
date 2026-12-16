@@ -15,6 +15,10 @@ export const queryKeys = {
     transactions: (scope?: string, filters?: Record<string, unknown>) =>
       ['inventory', 'transactions', { scope: scope || 'default', ...filters }] as const,
     summary: (scope?: string) => ['inventory', 'summary', scope || 'default'] as const,
+    directStockGrid: (locationId?: string) =>
+      ['inventory', 'direct-stock', locationId || 'default'] as const,
+    directStockAudit: (locationId?: string) =>
+      ['inventory', 'direct-stock-audit', locationId || 'all'] as const,
   },
 
   // Products & Catalogs

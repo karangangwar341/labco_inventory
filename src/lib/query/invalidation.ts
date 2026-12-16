@@ -85,6 +85,19 @@ export const invalidation = {
   },
 
   /**
+   * After Super Admin direct stock setup or table edit:
+   * Invalidate inventory balances, ledger transactions, reports, catalog stock counts, and notifications.
+   */
+  afterDirectStockMutation: async (queryClient: QueryClient) => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.inventory.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.reports.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.catalog.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all }),
+    ]);
+  },
+
+  /**
    * Complete memory cache wipe on logout, session replacement, or tenant switch.
    */
   clearAll: (queryClient: QueryClient) => {

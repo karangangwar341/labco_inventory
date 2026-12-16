@@ -43,6 +43,18 @@ export const endpoints = {
     reverseTransaction: (id: string) =>
       `/inventory/transactions/reversal/${id}`,
     correctTransaction: (id: string) => `/inventory/transactions/${id}/correct`,
+    directStock: (locationId?: string) => {
+      if (!locationId) return "/inventory/direct-stock";
+      const q = new URLSearchParams({ locationId });
+      return `/inventory/direct-stock?${q.toString()}`;
+    },
+    directStockAudit: (params?: { locationId?: string; limit?: number }) => {
+      const q = new URLSearchParams();
+      if (params?.locationId) q.set("locationId", params.locationId);
+      if (params?.limit) q.set("limit", String(params.limit));
+      const qs = q.toString();
+      return qs ? `/inventory/direct-stock/audit?${qs}` : "/inventory/direct-stock/audit";
+    },
   },
 
   stockRequests: {

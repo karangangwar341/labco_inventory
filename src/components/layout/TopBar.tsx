@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../features/auth/auth.store';
 import { getActiveDomain, SubNavItem } from './navigation';
 import { notificationsService } from '../../features/notifications/notifications.service';
@@ -16,10 +16,12 @@ interface TopBarProps {
 
 export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
   const { user, role } = useAuth();
 
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notifTab, setNotifTab] = useState<'UNREAD' | 'HISTORY'>('UNREAD');
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [lowStockCount, setLowStockCount] = useState<number>(0);
@@ -44,7 +46,7 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
     if (!user) return;
     try {
       setIsLoadingNotifs(true);
-      const res = await notificationsService.getNotifications({ limit: 10 });
+      const res = await notificationsService.getNotifications({ limit: 30 });
       setNotifications(res?.notifications || []);
       setUnreadCount(res?.unreadCount || 0);
     } catch {
@@ -131,9 +133,28 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
         className="hidden md:flex items-center gap-1.5 px-3 py-1 bg-slate-100/70 border border-slate-200/60 rounded-xl"
       >
         {visibleSubItems.map((item: SubNavItem) => {
-          const isSubActive = item.exact
-            ? pathname === item.href
-            : pathname === item.href || (item.href !== '/' && pathname?.startsWith(`${item.href}/`));
+          const [itemPath, itemQuery] = item.href.split('?');
+          let isSubActive = false;
+          if (itemQuery) {
+            const itemParams = new URLSearchParams(itemQuery);
+            isSubActive =
+              pathname === itemPath &&
+              Array.from(itemParams.entries()).every(([k, v]) => searchParams.get(k) === v);
+          } else if (item.exact) {
+            const siblingWithQueryActive = visibleSubItems.some((other) => {
+              const [otherPath, otherQuery] = other.href.split('?');
+              if (!otherQuery || otherPath !== itemPath) return false;
+              const otherParams = new URLSearchParams(otherQuery);
+              return Array.from(otherParams.entries()).every(
+                ([k, v]) => searchParams.get(k) === v,
+              );
+            });
+            isSubActive = pathname === itemPath && !siblingWithQueryActive;
+          } else {
+            isSubActive =
+              pathname === itemPath ||
+              (itemPath !== '/' && pathname?.startsWith(`${itemPath}/`));
+          }
 
           return (
             <Link
@@ -199,42 +220,78 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
             )}
           </button>
 
-          {showNotifications && (
-            <div className="animate-popover absolute right-0 z-50 mt-2 w-[min(24rem,calc(100vw-1rem))] origin-top-right space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-xl sm:w-[420px]">
-              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-slate-800">Notifications</span>
-                  {unreadCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-600 border border-blue-200">
-                      {unreadCount} unread
-                    </span>
+          {showNotifications && (() => {
+            const unreadNotifications = notifications.filter((n) => !n.readAt);
+            const readNotifications = notifications.filter((n) => Boolean(n.readAt));
+            const visibleNotifications = notifTab === 'UNREAD' ? unreadNotifications : readNotifications;
+
+            return (
+              <div className="animate-popover absolute right-0 z-50 mt-2 w-[min(24rem,calc(100vw-1rem))] origin-top-right space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-xl sm:w-[420px]">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-slate-800 mr-1">Notifications</span>
+                    <button
+                      type="button"
+                      onClick={() => setNotifTab('UNREAD')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        notifTab === 'UNREAD'
+                          ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      Unread{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setNotifTab('HISTORY')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                        notifTab === 'HISTORY'
+                          ? 'bg-slate-100 text-slate-800 border border-slate-300'
+                          : 'text-slate-500 hover:text-slate-800 hover:bg-slate-100'
+                      }`}
+                    >
+                      History{readNotifications.length > 0 ? ` (${readNotifications.length})` : ''}
+                    </button>
+                  </div>
+                  {unreadCount > 0 && notifTab === 'UNREAD' && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[11px] font-medium text-blue-600 hover:text-blue-700 hover:underline cursor-pointer shrink-0"
+                    >
+                      Mark all read
+                    </button>
                   )}
                 </div>
-                {unreadCount > 0 && (
-                  <button
-                    onClick={handleMarkAllRead}
-                    className="text-[11px] font-medium text-blue-600 hover:text-blue-700 hover:underline"
-                  >
-                    Mark all read
-                  </button>
-                )}
-              </div>
 
-              {isLoadingNotifs ? (
-                <div className="py-6 text-center text-slate-400 flex items-center justify-center gap-2">
-                  <div className="w-3.5 h-3.5 border-2 border-slate-300 border-t-blue-600 rounded-full animate-spin" />
-                  <span>Loading alerts...</span>
-                </div>
-              ) : notifications.length === 0 ? (
-                <div className="py-8 text-center text-slate-400">
-                  <svg className="w-8 h-8 mx-auto text-slate-300 mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                  </svg>
-                  <span>No new notifications</span>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto scrollbar-thin">
-                  {notifications.map((n) => {
+                {isLoadingNotifs ? (
+                  <div className="py-6 text-center text-slate-400 flex items-center justify-center gap-2">
+                    <div className="w-3.5 h-3.5 border-2 border-slate-300 border-t-blue-600 rounded-full animate-spin" />
+                    <span>Loading alerts...</span>
+                  </div>
+                ) : visibleNotifications.length === 0 ? (
+                  <div className="py-8 text-center text-slate-400 space-y-2">
+                    <svg className="w-8 h-8 mx-auto text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                    </svg>
+                    <p>
+                      {notifTab === 'UNREAD'
+                        ? "You're all caught up — no unread notifications"
+                        : 'No read notifications in history yet'}
+                    </p>
+                    {notifTab === 'UNREAD' && readNotifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setNotifTab('HISTORY')}
+                        className="text-[11px] font-medium text-blue-600 hover:underline cursor-pointer"
+                      >
+                        View {readNotifications.length} in History →
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto scrollbar-thin">
+                    {visibleNotifications.map((n) => {
                     // Determine direct action link based on entity and user role
                     let targetLink: { href: string; label: string } | null = null;
 
@@ -391,7 +448,8 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
                 </div>
               )}
             </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* User Role Badge */}

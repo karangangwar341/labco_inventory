@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useMemo, useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../lib/query/query-keys';
 import { useAuth } from '../../auth/auth.store';
 import { inventoryService } from '../inventory.service';
 import { PageHeader } from '../../../components/layout/PageHeader';
+import { Button } from '../../../components/ui/Button';
 import {
   Table,
   TableHeader,
@@ -19,10 +20,30 @@ import { Badge } from '../../../components/ui/Badge';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
+import { DirectStockGrid } from './DirectStockGrid';
 
 export function InventoryTable() {
   const { user } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+
+  const modeParam = searchParams.get('mode');
+  const locationParam = searchParams.get('locationId') || undefined;
+  const isDirectEditMode = isSuperAdmin && modeParam === 'edit';
+
+  const setDirectEditMode = (next: boolean) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next) {
+      params.set('mode', 'edit');
+    } else {
+      params.delete('mode');
+      params.delete('locationId');
+    }
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   useEffect(() => {
     if (user?.role === 'PROJECT_ADMIN') {
@@ -237,6 +258,29 @@ export function InventoryTable() {
     return <LoadingState message="Redirecting to Operations Overview..." />;
   }
 
+  if (isSuperAdmin && isDirectEditMode) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="Stock & Inventory"
+          actions={
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setDirectEditMode(false)}
+            >
+              View Stock Balances
+            </Button>
+          }
+        />
+        <DirectStockGrid
+          initialLocationId={locationParam}
+          onClose={() => setDirectEditMode(false)}
+        />
+      </div>
+    );
+  }
+
   if (isLoading) return <LoadingState message="Loading warehouse inventory balances…" />;
   if (error)
     return (
@@ -250,6 +294,17 @@ export function InventoryTable() {
     <div className="space-y-5">
       <PageHeader
         title="Stock & Inventory"
+        actions={
+          isSuperAdmin ? (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setDirectEditMode(true)}
+            >
+              Initial Stock &amp; Direct Edit
+            </Button>
+          ) : undefined
+        }
       />
 
       {/* KPI Summary Cards */}
@@ -470,7 +525,22 @@ export function InventoryTable() {
       {filtered.length === 0 ? (
         <EmptyState
           title="No raw material inventory matches your filters"
-          description="Try broadening your category, brand, or warehouse selection."
+          description={
+            isSuperAdmin && rawWarehouseBalances.length === 0
+              ? 'No warehouse stock has been recorded yet. Use Initial Stock & Direct Edit to set opening balances directly in a spreadsheet table.'
+              : 'Try broadening your category, brand, or warehouse selection.'
+          }
+          action={
+            isSuperAdmin ? (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => setDirectEditMode(true)}
+              >
+                Setup Initial Stock in Table
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <>

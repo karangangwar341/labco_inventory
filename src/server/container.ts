@@ -114,7 +114,11 @@ class AppContainer {
   }
 
   get inventoryService(): InventoryService {
-    return (this._inventoryService ??= new InventoryService(this.prisma));
+    return (this._inventoryService ??= new InventoryService(
+      this.prisma,
+      this.ledgerService,
+      this.notificationsService,
+    ));
   }
 
   get reservationsService(): ReservationsService {

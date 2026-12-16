@@ -18,6 +18,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser, type AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import { UserRole } from '@prisma/client';
 import { CorrectTransactionDto } from './dto/correct-transaction.dto';
+import { DirectStockSetDto } from './dto/direct-stock-set.dto';
 
 @ApiTags('Inventory Balances & Ledger')
 @ApiBearerAuth('JWT-auth')
@@ -108,5 +109,53 @@ export class InventoryController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.ledgerService.correctTransaction(id, dto, user.id);
+  }
+
+  @Get('direct-stock')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'Get direct stock setup & edit grid for a location (Super Admin only)',
+    description:
+      'Returns all approved products eligible for the target location merged with current balances (including 0-stock items).',
+  })
+  @ApiQuery({ name: 'locationId', required: false })
+  getDirectStockGrid(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('locationId') locationId?: string,
+  ) {
+    return this.inventoryService.getDirectStockGrid(user, { locationId });
+  }
+
+  @Post('direct-stock')
+  @Roles(UserRole.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Set initial stock or directly edit stock levels in table (Super Admin only)',
+    description:
+      'Atomically posts ledger transactions and append-only audit events for Super Admin opening stock onboarding and direct balance edits.',
+  })
+  applyDirectStockSet(
+    @Body() dto: DirectStockSetDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inventoryService.applyDirectStockSet(user, dto);
+  }
+
+  @Get('direct-stock/audit')
+  @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'Get direct stock setup & edit audit trail (Super Admin only)',
+  })
+  @ApiQuery({ name: 'locationId', required: false })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  getDirectStockAuditHistory(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query('locationId') locationId?: string,
+    @Query('limit') limit?: number,
+  ) {
+    return this.inventoryService.getDirectStockAuditHistory(user, {
+      locationId,
+      limit: limit ? Number(limit) : undefined,
+    });
   }
 }

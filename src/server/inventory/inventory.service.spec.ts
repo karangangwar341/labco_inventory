@@ -7,9 +7,13 @@ import {
   LocationType,
   TransactionType,
   StockCondition,
+  ProductStatus,
+  ProductKind,
+  CatalogScope,
+  OrganizationStatus,
   Prisma,
 } from '@prisma/client';
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 
 describe('Inventory & Ledger Service (T-006: Immutable Ledger & Balance Projections)', () => {
   let ledgerService: LedgerService;
@@ -479,6 +483,456 @@ describe('Inventory & Ledger Service (T-006: Immutable Ledger & Balance Projecti
       expect(callArgs.where.postedAt).toBeDefined();
       expect(callArgs.where.postedAt.gte).toEqual(new Date('2026-10-01T00:00:00.000Z'));
       expect(callArgs.where.postedAt.lte).toEqual(new Date('2026-10-31T23:59:59.999Z'));
+    });
+  });
+
+  describe('Super Admin Direct Stock Setup & Inline Table Editing', () => {
+    const superAdmin: any = {
+      id: 'sa-1',
+      username: 'superadmin',
+      role: UserRole.SUPER_ADMIN,
+      status: 'ACTIVE',
+      sessionId: 'sess-sa',
+    };
+    const storeAdmin: any = {
+      id: 'sm-1',
+      username: 'storeadmin',
+      role: UserRole.STORE_ADMIN,
+      status: 'ACTIVE',
+      warehouseId: 'wh-1',
+    };
+    const projectAdmin: any = {
+      id: 'pa-1',
+      username: 'projectadmin',
+      role: UserRole.PROJECT_ADMIN,
+      status: 'ACTIVE',
+      projectId: 'proj-1',
+    };
+
+    let directService: InventoryService;
+    let mockNotif: any;
+
+    beforeEach(() => {
+      mockPrisma.stockLocation.findMany = vi.fn();
+      mockPrisma.product.findMany = vi.fn();
+      mockPrisma.auditEvent = {
+        findMany: vi.fn().mockResolvedValue([]),
+        create: vi.fn().mockResolvedValue({ id: 'audit-1' }),
+      };
+      mockNotif = {
+        checkLowStockForProduct: vi.fn().mockResolvedValue(undefined),
+      };
+      directService = new InventoryService(
+        mockPrisma as any,
+        ledgerService,
+        mockNotif,
+      );
+    });
+
+    it('denies getDirectStockGrid, applyDirectStockSet, and getDirectStockAuditHistory to non-Super Admin roles', async () => {
+      await expect(directService.getDirectStockGrid(storeAdmin)).rejects.toThrow(
+        ForbiddenException,
+      );
+      await expect(directService.getDirectStockGrid(projectAdmin)).rejects.toThrow(
+        ForbiddenException,
+      );
+      await expect(
+        directService.applyDirectStockSet(storeAdmin, {
+          idempotencyKey: 'k-1',
+          defaultReason: 'Initial setup',
+          lines: [
+            {
+              locationId: 'loc-wh-1',
+              productId: 'prod-1',
+              targetUsableQty: 10,
+            },
+          ],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        directService.applyDirectStockSet(projectAdmin, {
+          idempotencyKey: 'k-2',
+          defaultReason: 'Initial setup',
+          lines: [
+            {
+              locationId: 'loc-proj-1',
+              productId: 'prod-1',
+              targetUsableQty: 10,
+            },
+          ],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        directService.getDirectStockAuditHistory(storeAdmin),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('returns all eligible approved products including unstocked 0-qty rows in getDirectStockGrid', async () => {
+      mockPrisma.stockLocation.findMany.mockResolvedValue([
+        {
+          id: 'loc-wh-1',
+          locationType: LocationType.WAREHOUSE,
+          warehouseId: 'wh-1',
+          projectId: null,
+          warehouse: { id: 'wh-1', name: 'Main Warehouse' },
+          project: null,
+        },
+      ]);
+      mockPrisma.product.findMany.mockResolvedValue([
+        {
+          id: 'prod-1',
+          name: 'Beaker 500ml',
+          kind: ProductKind.RAW_MATERIAL,
+          ownerScope: CatalogScope.COMPANY,
+          brand: 'LabCo',
+          quantityPrecision: 0,
+          allowFractional: false,
+          minQuantity: new Prisma.Decimal(10),
+          category: { id: 'cat-1', name: 'Glassware', parentId: null, parent: null },
+          units: [
+            {
+              id: 'u-1',
+              unitName: 'EACH',
+              isBaseUnit: true,
+              conversionToBase: new Prisma.Decimal(1),
+            },
+          ],
+        },
+        {
+          id: 'prod-2',
+          name: 'Pipette Tips',
+          kind: ProductKind.RAW_MATERIAL,
+          ownerScope: CatalogScope.COMPANY,
+          brand: null,
+          quantityPrecision: 0,
+          allowFractional: false,
+          minQuantity: new Prisma.Decimal(5),
+          category: { id: 'cat-1', name: 'Glassware', parentId: null, parent: null },
+          units: [
+            {
+              id: 'u-2',
+              unitName: 'BOX',
+              isBaseUnit: true,
+              conversionToBase: new Prisma.Decimal(1),
+            },
+          ],
+        },
+      ]);
+      mockPrisma.inventoryBalance.findMany.mockResolvedValue([
+        {
+          id: 'bal-1',
+          locationId: 'loc-wh-1',
+          productId: 'prod-1',
+          usableQty: new Prisma.Decimal(25),
+          reservedQty: new Prisma.Decimal(5),
+          updatedAt: new Date('2026-10-01T00:00:00Z'),
+        },
+      ]);
+
+      const grid = await directService.getDirectStockGrid(superAdmin);
+
+      expect(grid.selectedLocation?.id).toBe('loc-wh-1');
+      expect(grid.rows).toHaveLength(2);
+      expect(grid.rows[0]).toMatchObject({
+        productId: 'prod-1',
+        usableQty: 25,
+        reservedQty: 5,
+        availableQty: 20,
+        hasBalanceRow: true,
+      });
+      expect(grid.rows[1]).toMatchObject({
+        productId: 'prod-2',
+        usableQty: 0,
+        reservedQty: 0,
+        availableQty: 0,
+        hasBalanceRow: false,
+      });
+    });
+
+    it('posts initial stock (0 -> 50) as STOCK_IN / OPENING_STOCK and creates AuditEvent', async () => {
+      mockPrisma.stockLocation.findUnique.mockResolvedValue({
+        id: 'loc-wh-1',
+        locationType: LocationType.WAREHOUSE,
+        warehouseId: 'wh-1',
+        projectId: null,
+        warehouse: { id: 'wh-1', name: 'Main Warehouse', status: OrganizationStatus.ACTIVE },
+        project: null,
+      });
+      mockPrisma.product.findUnique.mockResolvedValue({
+        ...mockProduct,
+        status: ProductStatus.APPROVED,
+        ownerScope: CatalogScope.COMPANY,
+        kind: ProductKind.RAW_MATERIAL,
+        allowFractional: false,
+        units: [
+          {
+            id: 'unit-box',
+            unitName: 'BOX',
+            conversionToBase: new Prisma.Decimal(10),
+            isBaseUnit: false,
+            status: 'ACTIVE',
+          },
+          {
+            id: 'unit-ea',
+            unitName: 'EACH',
+            conversionToBase: new Prisma.Decimal(1),
+            isBaseUnit: true,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+      mockPrisma.inventoryBalance.findFirst.mockResolvedValue(null);
+      mockPrisma.inventoryBalance.create.mockResolvedValue({
+        id: 'bal-new',
+        locationId: 'loc-wh-1',
+        productId: 'prod-1',
+        usableQty: new Prisma.Decimal(0),
+        reservedQty: new Prisma.Decimal(0),
+        version: 0,
+      });
+      mockPrisma.ledgerTransaction.findUnique.mockResolvedValue(null);
+      mockPrisma.ledgerTransaction.create.mockResolvedValue({
+        id: 'tx-open-1',
+        transactionType: TransactionType.STOCK_IN,
+        entries: [],
+      });
+
+      const res = await directService.applyDirectStockSet(superAdmin, {
+        mode: 'INITIAL_SETUP',
+        defaultReason: 'Initial stock onboarding',
+        idempotencyKey: 'idem-open-1',
+        lines: [
+          {
+            locationId: 'loc-wh-1',
+            productId: 'prod-1',
+            targetUsableQty: 5,
+            unitName: 'BOX',
+          },
+        ],
+      });
+
+      expect(res.updatedCount).toBe(1);
+      expect(mockPrisma.ledgerTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            transactionType: TransactionType.STOCK_IN,
+            sourceRefType: 'OPENING_STOCK',
+            reason: 'Initial stock onboarding',
+          }),
+        }),
+      );
+      expect(mockPrisma.auditEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            actorUserId: 'sa-1',
+            action: 'OPENING_STOCK_POSTED',
+            entityType: 'InventoryBalance',
+            entityId: 'bal-new',
+            reason: 'Initial stock onboarding',
+            correlationId: 'idem-open-1',
+            beforeJson: expect.objectContaining({ usableQty: '0' }),
+            afterJson: expect.objectContaining({
+              usableQty: '50',
+              deltaBase: '50',
+              enteredTargetQty: '5',
+              enteredUnitName: 'BOX',
+            }),
+          }),
+        }),
+      );
+      expect(mockNotif.checkLowStockForProduct).toHaveBeenCalledWith('prod-1', 'loc-wh-1');
+    });
+
+    it('posts direct stock reduction (100 -> 60) as ADJUSTMENT / DIRECT_STOCK_EDIT and audits before/after', async () => {
+      mockPrisma.stockLocation.findUnique.mockResolvedValue({
+        id: 'loc-wh-1',
+        locationType: LocationType.WAREHOUSE,
+        warehouseId: 'wh-1',
+        projectId: null,
+        warehouse: { id: 'wh-1', name: 'Main Warehouse', status: OrganizationStatus.ACTIVE },
+        project: null,
+      });
+      mockPrisma.product.findUnique.mockResolvedValue({
+        ...mockProduct,
+        status: ProductStatus.APPROVED,
+        ownerScope: CatalogScope.COMPANY,
+        kind: ProductKind.RAW_MATERIAL,
+        allowFractional: false,
+        units: [
+          {
+            id: 'unit-ea',
+            unitName: 'EACH',
+            conversionToBase: new Prisma.Decimal(1),
+            isBaseUnit: true,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+      mockPrisma.inventoryBalance.findFirst.mockResolvedValue({
+        id: 'bal-1',
+        locationId: 'loc-wh-1',
+        productId: 'prod-1',
+        usableQty: new Prisma.Decimal(100),
+        reservedQty: new Prisma.Decimal(20),
+        version: 2,
+      });
+      mockPrisma.ledgerTransaction.findUnique.mockResolvedValue(null);
+      mockPrisma.ledgerTransaction.create.mockResolvedValue({
+        id: 'tx-adj-1',
+        transactionType: TransactionType.ADJUSTMENT,
+        entries: [],
+      });
+
+      const res = await directService.applyDirectStockSet(superAdmin, {
+        mode: 'DIRECT_EDIT',
+        idempotencyKey: 'idem-edit-1',
+        lines: [
+          {
+            locationId: 'loc-wh-1',
+            productId: 'prod-1',
+            targetUsableQty: 60,
+            unitName: 'EACH',
+            reason: 'Physical shelf recount correction',
+          },
+        ],
+      });
+
+      expect(res.updatedCount).toBe(1);
+      expect(mockPrisma.ledgerTransaction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            transactionType: TransactionType.ADJUSTMENT,
+            sourceRefType: 'DIRECT_STOCK_EDIT',
+            reason: 'Physical shelf recount correction',
+          }),
+        }),
+      );
+      expect(mockPrisma.auditEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'DIRECT_STOCK_EDITED',
+            beforeJson: expect.objectContaining({ usableQty: '100', availableQty: '80' }),
+            afterJson: expect.objectContaining({
+              usableQty: '60',
+              availableQty: '40',
+              deltaBase: '-40',
+            }),
+          }),
+        }),
+      );
+    });
+
+    it('rejects setting usable stock below active reserved quantity', async () => {
+      mockPrisma.stockLocation.findUnique.mockResolvedValue({
+        id: 'loc-wh-1',
+        locationType: LocationType.WAREHOUSE,
+        warehouseId: 'wh-1',
+        warehouse: { id: 'wh-1', name: 'Main Warehouse', status: OrganizationStatus.ACTIVE },
+      });
+      mockPrisma.product.findUnique.mockResolvedValue({
+        ...mockProduct,
+        status: ProductStatus.APPROVED,
+        ownerScope: CatalogScope.COMPANY,
+        kind: ProductKind.RAW_MATERIAL,
+        allowFractional: false,
+        units: [
+          {
+            id: 'unit-ea',
+            unitName: 'EACH',
+            conversionToBase: new Prisma.Decimal(1),
+            isBaseUnit: true,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+      mockPrisma.inventoryBalance.findFirst.mockResolvedValue({
+        id: 'bal-1',
+        locationId: 'loc-wh-1',
+        productId: 'prod-1',
+        usableQty: new Prisma.Decimal(50),
+        reservedQty: new Prisma.Decimal(30),
+        version: 1,
+      });
+
+      await expect(
+        directService.applyDirectStockSet(superAdmin, {
+          idempotencyKey: 'idem-under-reserved',
+          defaultReason: 'Direct edit',
+          lines: [
+            {
+              locationId: 'loc-wh-1',
+              productId: 'prod-1',
+              targetUsableQty: 25,
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects fractional target quantity for whole-unit products', async () => {
+      mockPrisma.stockLocation.findUnique.mockResolvedValue({
+        id: 'loc-wh-1',
+        locationType: LocationType.WAREHOUSE,
+        warehouseId: 'wh-1',
+        warehouse: { id: 'wh-1', name: 'Main Warehouse', status: OrganizationStatus.ACTIVE },
+      });
+      mockPrisma.product.findUnique.mockResolvedValue({
+        ...mockProduct,
+        status: ProductStatus.APPROVED,
+        ownerScope: CatalogScope.COMPANY,
+        kind: ProductKind.RAW_MATERIAL,
+        quantityPrecision: 0,
+        allowFractional: false,
+        units: [
+          {
+            id: 'unit-ea',
+            unitName: 'EACH',
+            conversionToBase: new Prisma.Decimal(1),
+            isBaseUnit: true,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+
+      await expect(
+        directService.applyDirectStockSet(superAdmin, {
+          idempotencyKey: 'idem-frac',
+          defaultReason: 'Direct edit',
+          lines: [
+            {
+              locationId: 'loc-wh-1',
+              productId: 'prod-1',
+              targetUsableQty: 12.5,
+            },
+          ],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('replays idempotently without duplicate ledger posting when correlationId matches', async () => {
+      mockPrisma.auditEvent.findMany.mockResolvedValue([
+        {
+          id: 'audit-prev',
+          action: 'OPENING_STOCK_POSTED',
+          afterJson: { productId: 'prod-1', usableQty: '50' },
+        },
+      ]);
+
+      const res = await directService.applyDirectStockSet(superAdmin, {
+        idempotencyKey: 'idem-replay-1',
+        defaultReason: 'Initial setup',
+        lines: [
+          {
+            locationId: 'loc-wh-1',
+            productId: 'prod-1',
+            targetUsableQty: 50,
+          },
+        ],
+      });
+
+      expect(res.idempotentReplay).toBe(true);
+      expect(res.updatedCount).toBe(1);
+      expect(mockPrisma.ledgerTransaction.create).not.toHaveBeenCalled();
     });
   });
 });

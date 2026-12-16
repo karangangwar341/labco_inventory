@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import AppSidebar from './AppSidebar';
 import TopBar from './TopBar';
 
@@ -18,7 +18,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main Viewport Region */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Contextual Top Bar */}
-        <TopBar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        <Suspense fallback={<div className="h-16 border-b border-slate-200/80 bg-white/95" />}>
+          <TopBar onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        </Suspense>
 
         {/* Content Region */}
         <main className="dashboard-content bg-slate-50/60 sm:bg-grid-pattern min-w-0 flex-1 overflow-x-clip p-3 sm:p-7 lg:p-9 print:p-0 print:bg-white">

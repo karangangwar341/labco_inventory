@@ -102,18 +102,25 @@ export function SuperAdminDashboard() {
       <PageHeader
         title="Operations Overview"
         actions={
-          <Link href="/approvals">
-            <Button variant="primary">
-              <span className="flex items-center gap-2">
-                <span>Review Approvals Queue</span>
-                {queue.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white">
-                    {queue.length}
-                  </span>
-                )}
-              </span>
-            </Button>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/inventory?mode=edit">
+              <Button variant="secondary">
+                Initial Stock &amp; Direct Edit
+              </Button>
+            </Link>
+            <Link href="/approvals">
+              <Button variant="primary">
+                <span className="flex items-center gap-2">
+                  <span>Review Approvals Queue</span>
+                  {queue.length > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white">
+                      {queue.length}
+                    </span>
+                  )}
+                </span>
+              </Button>
+            </Link>
+          </div>
         }
       />
 

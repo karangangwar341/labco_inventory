@@ -255,6 +255,62 @@ paths:
       description: Project Admin responses contain only their own project location.
       responses:
         "200": { description: Authorized stock locations }
+  /inventory/direct-stock:
+    get:
+      summary: List all approved eligible products merged with current balances for a target location (Super Admin only).
+      description: Includes unstocked 0-quantity catalog products for initial stock onboarding and direct spreadsheet editing.
+      parameters:
+        - in: query
+          name: locationId
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Direct stock grid rows and accessible locations }
+        "403": { description: Super Admin only }
+    post:
+      summary: Atomically set initial stock or directly update usable stock in table (Super Admin only).
+      description: Posts append-only ledger transactions and before/after AuditEvent entries inside a single DB transaction; enforces Available = Usable - Reserved >= 0 and idempotency.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idempotencyKey, lines]
+              properties:
+                mode: { type: string, enum: [INITIAL_SETUP, DIRECT_EDIT] }
+                defaultReason: { type: string }
+                idempotencyKey: { type: string }
+                lines:
+                  type: array
+                  items:
+                    type: object
+                    required: [locationId, productId, targetUsableQty]
+                    properties:
+                      locationId: { type: string, format: uuid }
+                      productId: { type: string, format: uuid }
+                      targetUsableQty: { type: number, minimum: 0 }
+                      unitName: { type: string }
+                      reason: { type: string }
+      responses:
+        "200": { description: Stock changes posted and audited }
+        "400": { description: Validation error or target below active reserved quantity }
+        "403": { description: Super Admin only }
+  /inventory/direct-stock/audit:
+    get:
+      summary: List append-only audit trail entries for Super Admin direct stock setup and edits (Super Admin only).
+      parameters:
+        - in: query
+          name: locationId
+          required: false
+          schema: { type: string, format: uuid }
+        - in: query
+          name: limit
+          required: false
+          schema: { type: integer }
+      responses:
+        "200": { description: Audit trail entries with before/after snapshots }
+        "403": { description: Super Admin only }
   /stock-requests:
     get:
       summary: List requests within caller scope.

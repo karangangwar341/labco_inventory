@@ -27,6 +27,7 @@ import { LoadingState } from "@/components/feedback/LoadingState";
 import { administrationService } from "../administration.service";
 import { reportsService } from "@/features/reports/reports.service";
 import { catalogService } from "@/features/catalog/catalog.service";
+import { inventoryService } from "@/features/inventory/inventory.service";
 import type { CatalogProduct } from "@/features/catalog/catalog.types";
 import { BulkCatalogModal } from "@/features/catalog/components/BulkCatalogModal";
 import { CloneCatalogModal } from "@/features/catalog/components/CloneCatalogModal";
@@ -140,7 +141,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
     queryKey: ["administration", "project-overview", projectId, { deptStartDate, deptEndDate, ledgerStartDate, ledgerEndDate }],
     enabled: Boolean(projectId),
     queryFn: async () => {
-      const [projectRes, stockRes, departmentActivityRes, productionRes, ledgerRes, catalogRes] =
+      const [projectRes, stockRes, departmentActivityRes, productionRes, ledgerRes, catalogRes, locationsRes] =
         await Promise.all([
           administrationService.getProject(projectId).catch(() => ({ id: projectId, name: "Project", status: "ACTIVE" })),
           reportsService.generateReport<any>("STOCK_BALANCE", {
@@ -160,6 +161,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
             endDate: ledgerEndDate,
           }).catch(() => ({ data: [], rowCount: 0 })),
           catalogService.getProducts().catch(() => []),
+          inventoryService.getLocations().catch(() => []),
         ]);
 
       const stock = toArray(stockRes);
@@ -169,9 +171,14 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
       const catalog = Array.isArray(catalogRes)
         ? catalogRes
         : (catalogRes && Array.isArray((catalogRes as any).data) ? (catalogRes as any).data : []);
+      const projectLocationId =
+        (Array.isArray(locationsRes) ? locationsRes : []).find(
+          (l: any) => l.projectId === projectId,
+        )?.id || "";
 
       return {
         project: projectRes || { id: projectId, name: "Project", status: "ACTIVE" },
+        projectLocationId,
         stock,
         departmentActivity,
         production,
@@ -391,9 +398,22 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
         title={`${project.name} Operations`}
         description="Consolidated overview of project inventory balances, manufacturing runs, workforce, and clinical department activity."
         actions={
-          <Link href="/admin/projects">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={
+                overviewQuery.data?.projectLocationId
+                  ? `/inventory?mode=edit&locationId=${encodeURIComponent(overviewQuery.data.projectLocationId)}`
+                  : "/inventory?mode=edit"
+              }
+            >
+              <Button variant="primary" size="sm">
+                Initial Stock &amp; Direct Edit
+              </Button>
+            </Link>
+            <Link href="/admin/projects">
             <Button variant="secondary">←  Back to Projects</Button>
           </Link>
+          </div>
         }
       />
 
