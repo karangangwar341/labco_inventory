@@ -27,6 +27,7 @@ import type { CategoryDto } from '@/types/api';
 import { FilterableProductSelect } from '@/components/ui/FilterableProductSelect';
 import { BillScannerModal, type ScannedAutoFillLine } from './BillScannerModal';
 import { focusGridCell, handleGridKeyDown } from '@/lib/utils/grid-keyboard';
+import { enqueueOfflineAction, isNavigatorOnline, isOfflineNetworkError } from '@/lib/offline/sync-engine';
 
 type Direction = 'STOCK_IN' | 'STOCK_OUT';
 type RequestLineDraft = {
@@ -586,12 +587,43 @@ export function CreateRequestForm() {
             condition: line.condition,
           })),
         };
-        const request = editingDraftId
-          ? await requestsService.updateRequest(editingDraftId, {
-            reason: payload.reason,
-            lines: payload.lines,
-          })
-          : await requestsService.createRequest(payload);
+        if (!isNavigatorOnline() && !editingDraftId && user?.id) {
+          await enqueueOfflineAction({
+            userId: user.id,
+            projectId: payload.projectId ?? null,
+            kind: 'STOCK_REQUEST',
+            title: `${payload.requestType} (${payload.lines.length} lines)`,
+            submitImmediately: true,
+            payload: payload as unknown as Record<string, unknown>,
+          });
+          setFormError(null);
+          setSavedDraftId('offline-queued');
+          return;
+        }
+        let request;
+        try {
+          request = editingDraftId
+            ? await requestsService.updateRequest(editingDraftId, {
+              reason: payload.reason,
+              lines: payload.lines,
+            })
+            : await requestsService.createRequest(payload);
+        } catch (err) {
+          if (isOfflineNetworkError(err) && !editingDraftId && user?.id) {
+            await enqueueOfflineAction({
+              userId: user.id,
+              projectId: payload.projectId ?? null,
+              kind: 'STOCK_REQUEST',
+              title: `${payload.requestType} (${payload.lines.length} lines)`,
+              submitImmediately: true,
+              payload: payload as unknown as Record<string, unknown>,
+            });
+            setFormError(null);
+            setSavedDraftId('offline-queued');
+            return;
+          }
+          throw err;
+        }
 
         try {
           const submitted = await requestsService.submitRequest(request.id);

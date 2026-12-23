@@ -29,6 +29,7 @@ import { BillTableParserService } from './requests/bill-table-parser.service';
 import { CatalogMatcherService } from './requests/catalog-matcher.service';
 import { OpenRouterBillExtractorService } from './requests/openrouter-bill-extractor.service';
 import { BillScanService } from './requests/bill-scan.service';
+import { ProcessesService } from './processes/processes.service';
 
 import { validateEnvironment } from './config/env.validation';
 
@@ -64,6 +65,7 @@ class AppContainer {
   private _catalogMatcherService?: CatalogMatcherService;
   private _openRouterBillExtractorService?: OpenRouterBillExtractorService;
   private _billScanService?: BillScanService;
+  private _processesService?: ProcessesService;
 
   constructor() {
     if (
@@ -247,6 +249,16 @@ class AppContainer {
       this.openRouterBillExtractorService,
       this.billTableParserService,
       this.catalogMatcherService,
+    ));
+  }
+
+  get processesService(): ProcessesService {
+    return (this._processesService ??= new ProcessesService(
+      this.prisma,
+      this.ledgerService,
+      this.reservationsService,
+      this.notificationsService,
+      this.storageService,
     ));
   }
 }

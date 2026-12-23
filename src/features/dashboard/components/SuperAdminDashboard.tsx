@@ -21,6 +21,7 @@ const EMPTY_APPROVAL_QUEUE: Record<ApprovalTab, QueueItem[]> = {
   REQUESTS: [],
   SHIPMENTS: [],
   DEPARTMENTS: [],
+  PROCESSES: [],
   CORRECTIONS: [],
 };
 

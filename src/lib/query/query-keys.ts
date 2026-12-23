@@ -111,6 +111,19 @@ export const queryKeys = {
       ['reports', reportType, { ...params }] as const,
   },
 
+  // Daily Process & Sterilization Logs
+  processes: {
+    all: ['processes'] as const,
+    templates: () => ['processes', 'templates'] as const,
+    definitions: (projectId?: string, includeInactive?: boolean) =>
+      ['processes', 'definitions', projectId || 'default', Boolean(includeInactive)] as const,
+    logs: (projectId?: string, filters?: Record<string, unknown>) =>
+      ['processes', 'logs', { projectId: projectId || 'default', ...filters }] as const,
+    detail: (id: string) => ['processes', 'detail', id] as const,
+    monthly: (projectId: string | undefined, month: string, processDefinitionId?: string) =>
+      ['processes', 'monthly', projectId || 'default', month, processDefinitionId || 'all'] as const,
+  },
+
   // Project Staff & HR Management
   staff: {
     all: ['staff'] as const,

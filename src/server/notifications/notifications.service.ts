@@ -430,11 +430,11 @@ export class NotificationsService {
       }
     };
 
-    const allowedTop = ['stockRequests', 'shipmentReceipt', 'manufacturing', 'departmentIssue', 'departmentReturn', 'imports'];
+    const allowedTop = ['stockRequests', 'shipmentReceipt', 'manufacturing', 'departmentIssue', 'departmentReturn', 'processLog', 'imports'];
     if (Object.keys(value).some((key) => !allowedTop.includes(key))) {
       throw new BadRequestException('Approval requirements contain an unknown workflow');
     }
-    for (const key of ['shipmentReceipt', 'manufacturing', 'departmentIssue', 'departmentReturn']) {
+    for (const key of ['shipmentReceipt', 'manufacturing', 'departmentIssue', 'departmentReturn', 'processLog']) {
       if (value[key] !== undefined && typeof value[key] !== 'boolean') {
         throw new BadRequestException(`${key} approval requirement must be a boolean`);
       }
@@ -452,6 +452,7 @@ export class NotificationsService {
       manufacturing: (value.manufacturing as boolean | undefined) ?? current.manufacturing,
       departmentIssue: (value.departmentIssue as boolean | undefined) ?? current.departmentIssue,
       departmentReturn: (value.departmentReturn as boolean | undefined) ?? current.departmentReturn,
+      processLog: (value.processLog as boolean | undefined) ?? current.processLog,
       imports: { ...current.imports, ...(value.imports as Partial<ApprovalRequirements['imports']> | undefined) },
     };
   }

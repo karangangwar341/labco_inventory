@@ -31,10 +31,11 @@ const EMPTY_QUEUE: Record<ApprovalTab, QueueItem[]> = {
   REQUESTS: [],
   SHIPMENTS: [],
   DEPARTMENTS: [],
+  PROCESSES: [],
   CORRECTIONS: [],
 };
 
-const VALID_TABS: ApprovalTab[] = ['REQUESTS', 'SHIPMENTS', 'DEPARTMENTS', 'CORRECTIONS'];
+const VALID_TABS: ApprovalTab[] = ['REQUESTS', 'SHIPMENTS', 'DEPARTMENTS', 'PROCESSES', 'CORRECTIONS'];
 
 const QUICK_REJECTION_REASONS = [
   'Insufficient available stock at facility',
@@ -265,6 +266,7 @@ export function ApprovalsQueue() {
     { key: 'REQUESTS', label: 'Stock Requests', count: items.REQUESTS?.length || 0 },
     { key: 'SHIPMENTS', label: 'Shipments & Receipts', count: items.SHIPMENTS?.length || 0 },
     { key: 'DEPARTMENTS', label: 'Department Issues', count: items.DEPARTMENTS?.length || 0 },
+    { key: 'PROCESSES', label: 'Daily Process Logs', count: items.PROCESSES?.length || 0 },
     { key: 'CORRECTIONS', label: 'Ledger Corrections', count: items.CORRECTIONS?.length || 0 },
   ];
 

@@ -10,6 +10,7 @@ import {
 } from '../lib/query/persistence';
 import { AuthProvider } from '../features/auth/auth.store';
 import { SessionReplacedModal } from '../features/auth/components/SessionReplacedModal';
+import { clearOfflineSnapshots } from '../lib/offline/offline-db';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   // Instantiate QueryClient once and restore dehydrated cache from localStorage immediately
@@ -27,7 +28,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
     const handleUnauthorized = () => {
       queryClient.clear();
       clearPersistedCache();
+      void clearOfflineSnapshots();
     };
+
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+      void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    }
 
     window.addEventListener('session_unauthorized', handleUnauthorized);
     return () => {

@@ -258,6 +258,8 @@ model Project {
   departmentReturns      DepartmentReturn[]
   staffMembers           ProjectStaffMember[]
   staffWorkLogs          ProjectStaffWorkLog[]
+  processDefinitions     ProcessDefinition[]
+  processLogs            ProcessLog[]
 
   @@map("projects")
 }
@@ -356,8 +358,10 @@ model Product {
   productionOutputs ProductionOutput[]
   departmentIssues  DepartmentIssue[]
   departmentReturns DepartmentReturn[]
-  alertStates       StockAlertState[]
-  versions          ProductVersion[]
+  alertStates            StockAlertState[]
+  versions               ProductVersion[]
+  processConsumableRules ProcessConsumableRule[]
+  processLogConsumables  ProcessLogConsumable[]
 
   @@index([ownerScope])
   @@index([projectId])
@@ -421,8 +425,10 @@ model ProductUnit {
   requestLines      StockRequestLine[]
   productionInputs  ProductionInput[]
   productionOutputs ProductionOutput[]
-  departmentIssues  DepartmentIssue[]
-  departmentReturns DepartmentReturn[]
+  departmentIssues       DepartmentIssue[]
+  departmentReturns      DepartmentReturn[]
+  processConsumableRules ProcessConsumableRule[]
+  processLogConsumables  ProcessLogConsumable[]
 
   @@index([productId])
   @@index([status])
@@ -559,8 +565,11 @@ model User {
   uploadedAttachments            Attachment[]                 @relation("UploadedAttachments")
   importBatches                  ImportBatch[]                @relation("UserImportBatches")
   approvedImportBatches          ImportBatch[]                @relation("ApprovedImportBatches")
-  notifications                  Notification[]
-  auditEvents                    AuditEvent[]                 @relation("UserAuditEvents")
+  notifications             Notification[]
+  auditEvents               AuditEvent[]          @relation("UserAuditEvents")
+  createdProcessDefinitions ProcessDefinition[]   @relation("ProcessDefinitionCreatedBy")
+  submittedProcessLogs      ProcessLog[]          @relation("ProcessLogSubmittedBy")
+  approvedProcessLogs       ProcessLog[]          @relation("ProcessLogApprovedBy")
 
   @@index([projectId])
   @@index([warehouseId])
@@ -663,24 +672,27 @@ model StockRequestLine {
 }
 
 model Reservation {
-  id                String            @id @default(uuid())
-  requestLineId     String?           @map("request_line_id")
-  departmentIssueId String?           @map("department_issue_id")
-  locationId        String            @map("location_id")
-  productId         String            @map("product_id")
-  quantityBase      Decimal           @map("quantity_base") @db.Decimal(18, 4)
-  status            ReservationStatus @default(ACTIVE)
-  createdAt         DateTime          @default(now()) @map("created_at")
-  releasedAt        DateTime?         @map("released_at")
+  id                     String            @id @default(uuid())
+  requestLineId          String?           @map("request_line_id")
+  departmentIssueId      String?           @map("department_issue_id")
+  processLogConsumableId String?           @map("process_log_consumable_id")
+  locationId             String            @map("location_id")
+  productId              String            @map("product_id")
+  quantityBase           Decimal           @map("quantity_base") @db.Decimal(18, 4)
+  status                 ReservationStatus @default(ACTIVE)
+  createdAt              DateTime          @default(now()) @map("created_at")
+  releasedAt             DateTime?         @map("released_at")
 
-  requestLine     StockRequestLine? @relation(fields: [requestLineId], references: [id], onDelete: Cascade)
-  departmentIssue DepartmentIssue?  @relation(fields: [departmentIssueId], references: [id], onDelete: Cascade)
-  location        StockLocation     @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  product         Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
+  requestLine          StockRequestLine?     @relation(fields: [requestLineId], references: [id], onDelete: Cascade)
+  departmentIssue      DepartmentIssue?      @relation(fields: [departmentIssueId], references: [id], onDelete: Cascade)
+  processLogConsumable ProcessLogConsumable? @relation(fields: [processLogConsumableId], references: [id], onDelete: Cascade)
+  location             StockLocation         @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  product              Product               @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([locationId, productId, status])
   @@index([requestLineId])
   @@index([departmentIssueId])
+  @@index([processLogConsumableId])
   @@map("reservations")
 }
 
@@ -847,8 +859,9 @@ model Department {
   project    Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
   createdBy  User?              @relation("DepartmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   approvedBy User?              @relation("DepartmentApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
-  issues     DepartmentIssue[]
-  returns    DepartmentReturn[]
+  issues          DepartmentIssue[]
+  returns         DepartmentReturn[]
+  processLogItems ProcessLogItem[]
 
   @@unique([projectId, name])
   @@index([projectId])
@@ -971,6 +984,7 @@ model Attachment {
 
   uploadedBy    User          @relation("UploadedAttachments", fields: [uploadedById], references: [id], onDelete: Restrict)
   importBatches ImportBatch[]
+  processLogs   ProcessLog[]
 
   @@map("attachments")
 }
@@ -1121,8 +1135,9 @@ model ProjectStaffMember {
   createdAt   DateTime   @default(now()) @map("created_at")
   updatedAt   DateTime   @updatedAt @map("updated_at")
 
-  project  Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  workLogs ProjectStaffWorkLog[]
+  project     Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workLogs    ProjectStaffWorkLog[]
+  processLogs ProcessLog[]
 
   @@unique([projectId, staffNumber])
   @@map("project_staff_members")
@@ -1144,4 +1159,175 @@ model ProjectStaffWorkLog {
 
   @@index([projectId, logDate])
   @@map("project_staff_work_logs")
+}
+
+enum ProcessLogStatus {
+  DRAFT
+  PENDING_APPROVAL
+  POSTED
+  REJECTED
+  CANCELLED
+}
+
+enum ProcessConsumableCalcMode {
+  PER_CYCLE
+  PER_ITEM_TOTAL
+  PER_ITEM_MATCH
+  MANUAL
+}
+
+enum ProcessConsumableSource {
+  AUTO_FORMULA
+  MANUAL
+}
+
+enum ProcessValidationStatus {
+  PASS
+  FAIL
+  PENDING
+}
+
+model ProcessDefinition {
+  id                  String    @id @default(uuid())
+  projectId           String    @map("project_id")
+  name                String
+  code                String
+  description         String?
+  isActive            Boolean   @default(true) @map("is_active")
+  tracksInventory     Boolean   @default(true) @map("tracks_inventory")
+  fieldConfigJson     Json      @map("field_config_json")
+  lastCartridgeNo     String?   @map("last_cartridge_no")
+  lastCartridgeExpiry DateTime? @map("last_cartridge_expiry")
+  createdById         String?   @map("created_by_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  project   Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy User?                   @relation("ProcessDefinitionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  rules     ProcessConsumableRule[]
+  logs      ProcessLog[]
+
+  @@unique([projectId, code])
+  @@index([projectId, isActive])
+  @@map("process_definitions")
+}
+
+model ProcessConsumableRule {
+  id                  String                    @id @default(uuid())
+  processDefinitionId String                    @map("process_definition_id")
+  productId           String                    @map("product_id")
+  unitId              String                    @map("unit_id")
+  calcMode            ProcessConsumableCalcMode @map("calc_mode")
+  matchItemType       String?                   @map("match_item_type")
+  quantityPerUnit     Decimal                   @default(1) @map("quantity_per_unit") @db.Decimal(18, 4)
+  label               String?
+  sortOrder           Int                       @default(0) @map("sort_order")
+  isActive            Boolean                   @default(true) @map("is_active")
+  createdAt           DateTime                  @default(now()) @map("created_at")
+  updatedAt           DateTime                  @updatedAt @map("updated_at")
+
+  processDefinition ProcessDefinition      @relation(fields: [processDefinitionId], references: [id], onDelete: Cascade)
+  product           Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  unit              ProductUnit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  logConsumables    ProcessLogConsumable[]
+
+  @@index([processDefinitionId, isActive])
+  @@index([productId])
+  @@map("process_consumable_rules")
+}
+
+model ProcessLog {
+  id                     String                   @id @default(uuid())
+  projectId              String                   @map("project_id")
+  processDefinitionId    String                   @map("process_definition_id")
+  status                 ProcessLogStatus         @default(DRAFT)
+  logDate                DateTime                 @map("log_date")
+  cycleOrLoadNo          String?                  @map("cycle_or_load_no")
+  cartridgeNo            String?                  @map("cartridge_no")
+  cartridgeExpiry        DateTime?                @map("cartridge_expiry")
+  receiptTime            String?                  @map("receipt_time")
+  startTime              String?                  @map("start_time")
+  sterilizeTime          String?                  @map("sterilize_time")
+  endTime                String?                  @map("end_time")
+  outTime                String?                  @map("out_time")
+  outDate                DateTime?                @map("out_date")
+  temperature            String?
+  sterilizationDuration  String?                  @map("sterilization_duration")
+  errorNote              String?                  @map("error_note")
+  validationCode         String?                  @map("validation_code")
+  validationStatus       ProcessValidationStatus? @map("validation_status")
+  validationAttachmentId String?                  @map("validation_attachment_id")
+  technicianName         String?                  @map("technician_name")
+  staffMemberId          String?                  @map("staff_member_id")
+  deptStaffName          String?                  @map("dept_staff_name")
+  remarks                String?
+  idempotencyKey         String?                  @unique @map("idempotency_key")
+  postedLedgerTxId       String?                  @map("posted_ledger_tx_id")
+  reversalLedgerTxId     String?                  @map("reversal_ledger_tx_id")
+  submittedById          String                   @map("submitted_by_id")
+  submittedAt            DateTime?                @map("submitted_at")
+  approvedById           String?                  @map("approved_by_id")
+  approvedAt             DateTime?                @map("approved_at")
+  rejectionReason        String?                  @map("rejection_reason")
+  reversalReason         String?                  @map("reversal_reason")
+  createdAt              DateTime                 @default(now()) @map("created_at")
+  updatedAt              DateTime                 @updatedAt @map("updated_at")
+
+  project              Project                @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  processDefinition    ProcessDefinition      @relation(fields: [processDefinitionId], references: [id], onDelete: Restrict)
+  validationAttachment Attachment?            @relation(fields: [validationAttachmentId], references: [id], onDelete: SetNull)
+  staffMember          ProjectStaffMember?    @relation(fields: [staffMemberId], references: [id], onDelete: SetNull)
+  submittedBy          User                   @relation("ProcessLogSubmittedBy", fields: [submittedById], references: [id], onDelete: Restrict)
+  approvedBy           User?                  @relation("ProcessLogApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  items                ProcessLogItem[]
+  consumables          ProcessLogConsumable[]
+
+  @@index([projectId, logDate])
+  @@index([processDefinitionId, logDate])
+  @@index([status, createdAt])
+  @@map("process_logs")
+}
+
+model ProcessLogItem {
+  id             String   @id @default(uuid())
+  processLogId   String   @map("process_log_id")
+  departmentId   String?  @map("department_id")
+  itemType       String   @map("item_type")
+  quantity       Decimal  @db.Decimal(18, 4)
+  issuedQuantity Decimal? @map("issued_quantity") @db.Decimal(18, 4)
+  notes          String?
+  sortOrder      Int      @default(0) @map("sort_order")
+
+  processLog ProcessLog  @relation(fields: [processLogId], references: [id], onDelete: Cascade)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@index([processLogId])
+  @@index([departmentId])
+  @@map("process_log_items")
+}
+
+model ProcessLogConsumable {
+  id                       String                  @id @default(uuid())
+  processLogId             String                  @map("process_log_id")
+  ruleId                   String?                 @map("rule_id")
+  productId                String                  @map("product_id")
+  unitId                   String                  @map("unit_id")
+  plannedQty               Decimal                 @map("planned_qty") @db.Decimal(18, 4)
+  actualQty                Decimal                 @map("actual_qty") @db.Decimal(18, 4)
+  baseQuantity             Decimal                 @map("base_quantity") @db.Decimal(18, 4)
+  unitNameSnapshot         String                  @map("unit_name_snapshot")
+  conversionToBaseSnapshot Decimal                 @map("conversion_to_base_snapshot") @db.Decimal(18, 4)
+  source                   ProcessConsumableSource @default(AUTO_FORMULA)
+  varianceReason           String?                 @map("variance_reason")
+  sortOrder                Int                     @default(0) @map("sort_order")
+
+  processLog   ProcessLog             @relation(fields: [processLogId], references: [id], onDelete: Cascade)
+  rule         ProcessConsumableRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  product      Product                @relation(fields: [productId], references: [id], onDelete: Restrict)
+  unit         ProductUnit            @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  reservations Reservation[]
+
+  @@index([processLogId])
+  @@index([productId])
+  @@map("process_log_consumables")
 }

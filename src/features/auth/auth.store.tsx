@@ -6,6 +6,7 @@ import { UserSessionProfile, LoginCredentials } from './auth.types';
 import { authService } from './auth.service';
 import { clearSessionToken } from '../../lib/auth/session';
 import { clearPersistedCache } from '../../lib/query/persistence';
+import { clearOfflineSnapshots } from '../../lib/offline/offline-db';
 import { UserRole } from '../../types/api';
 import { queryKeys } from '../../lib/query/query-keys';
 import type { AppBootstrap } from '../../types/api';
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // A new login can belong to another account in the same browser.
       queryClient.clear();
       clearPersistedCache();
+      void clearOfflineSnapshots();
       // Backend returned authoritative user summary
       const profile: UserSessionProfile = {
         id: res.user.id,
@@ -133,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     clearSessionToken();
     clearPersistedCache();
+    void clearOfflineSnapshots();
     authService.logout();
     if (typeof window !== 'undefined') {
       window.dispatchEvent(

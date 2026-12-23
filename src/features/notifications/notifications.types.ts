@@ -25,6 +25,7 @@ export interface NotificationSettings {
     manufacturing: boolean;
     departmentIssue: boolean;
     departmentReturn: boolean;
+    processLog: boolean;
     imports: { stockIn: boolean; stockOut: boolean };
   };
 }

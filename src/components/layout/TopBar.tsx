@@ -8,6 +8,7 @@ import { getActiveDomain, SubNavItem } from './navigation';
 import { notificationsService } from '../../features/notifications/notifications.service';
 import { InAppNotification } from '../../features/notifications/notifications.types';
 import { inventoryService } from '../../features/inventory/inventory.service';
+import { OfflineSyncIndicator } from './OfflineSyncIndicator';
 
 interface TopBarProps {
   onOpenMobileMenu?: () => void;
@@ -185,11 +186,7 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         {actions && <div className="flex items-center gap-2">{actions}</div>}
 
-        {/* Operational Telemetry Badge */}
-        <div className="hidden xl:flex items-center gap-2 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-[11px] font-medium text-slate-600">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>Operational</span>
-        </div>
+        <OfflineSyncIndicator />
 
         {/* Low-Stock Threshold Permanent Badge Reminder */}
         {lowStockCount > 0 && (
@@ -304,7 +301,12 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
                     // Determine direct action link based on entity and user role
                     let targetLink: { href: string; label: string } | null = null;
 
-                    if (
+                    if (n.entityType === 'PROCESS_LOG') {
+                      targetLink = {
+                        href: role === 'SUPER_ADMIN' ? '/approvals?tab=PROCESSES' : '/processes',
+                        label: role === 'SUPER_ADMIN' ? 'Review Daily Process Log' : 'View Daily Process Logs',
+                      };
+                    } else if (
                       n.entityType === 'PRODUCTION_RUN' ||
                       n.title.toLowerCase().includes('production')
                     ) {

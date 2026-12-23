@@ -24,6 +24,7 @@ import { catalogService } from '../../catalog/catalog.service';
 import { inventoryService } from '../../inventory/inventory.service';
 import { groupItemsByDay } from '../../../lib/utils/date-grouping';
 import { focusGridCell, handleGridKeyDown } from '../../../lib/utils/grid-keyboard';
+import { enqueueOfflineAction, isNavigatorOnline, isOfflineNetworkError } from '../../../lib/offline/sync-engine';
 import {
   DateQuickFilterBar,
   DateQuickFilter,
@@ -649,9 +650,49 @@ export function DepartmentsView() {
     mutationFn: async () => {
       const draft = issueDraftQuery.data;
       if (!draft) throw new Error('Open the daily draft first.');
-      return departmentsService.submitIssueBatch(draft.id);
+      const offlineLines = (draft.issues ?? []).map((line) => ({
+        departmentId: line.departmentId,
+        indentNumber: line.indentNumber,
+        productId: line.productId,
+        requestedQuantity: Number(line.requestedQuantity ?? line.quantity),
+        quantity: Number(line.quantity),
+        unitId: line.unit?.id ?? '',
+        notes: line.notes ?? undefined,
+      }));
+      if (!isNavigatorOnline() && user?.id) {
+        await enqueueOfflineAction({
+          userId: user.id,
+          projectId: user.projectId ?? null,
+          kind: 'DEPARTMENT_ISSUE_BATCH',
+          title: `Department Issue Batch (${offlineLines.length} lines)`,
+          submitImmediately: true,
+          payload: { lines: offlineLines },
+        });
+        return null;
+      }
+      try {
+        return await departmentsService.submitIssueBatch(draft.id);
+      } catch (err) {
+        if (isOfflineNetworkError(err) && user?.id) {
+          await enqueueOfflineAction({
+            userId: user.id,
+            projectId: user.projectId ?? null,
+            kind: 'DEPARTMENT_ISSUE_BATCH',
+            title: `Department Issue Batch (${offlineLines.length} lines)`,
+            submitImmediately: true,
+            payload: { lines: offlineLines },
+          });
+          return null;
+        }
+        throw err;
+      }
     },
     onSuccess: async (batch) => {
+      if (!batch) {
+        setActionSuccess('Saved offline — department issue batch queued to sync when connected.');
+        setTimeout(() => setActionSuccess(null), 5000);
+        return;
+      }
       queryClient.setQueryData(queryKeys.departments.issueDraft(user?.projectId || user?.id), batch);
       await invalidation.afterDepartmentMutation(queryClient);
       await queryClient.invalidateQueries({ queryKey: queryKeys.approvals.all });

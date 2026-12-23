@@ -29,12 +29,13 @@ export const approvalsService = {
       REQUESTS: [],
       SHIPMENTS: [],
       DEPARTMENTS: [],
+      PROCESSES: [],
       CORRECTIONS: [],
     };
 
     try {
       // Execute independent queue queries concurrently (P-005 / Phase 2)
-      const [requestsRes, shipmentsRes, departmentIssuesRes, departmentBatchesRes] =
+      const [requestsRes, shipmentsRes, departmentIssuesRes, departmentBatchesRes, processLogsRes] =
         await Promise.all([
           apiClient
             .get<any[]>(endpoints.stockRequests.list({ status: 'PENDING_APPROVAL', startDate: params?.startDate, endDate: params?.endDate }))
@@ -48,6 +49,9 @@ export const approvalsService = {
           apiClient
             .get<any[]>(endpoints.departments.issueBatches({ status: 'PENDING_APPROVAL' }))
             .catch(() => []),
+          apiClient
+            .get<{ data?: any[] }>(endpoints.processes.logs({ status: 'PENDING_APPROVAL', startDate: params?.startDate, endDate: params?.endDate, limit: 100 }))
+            .catch(() => ({ data: [] })),
         ]);
 
       queue.REQUESTS = (Array.isArray(requestsRes) ? requestsRes : []).map((r) => {
@@ -143,6 +147,30 @@ export const approvalsService = {
         priority: 'NORMAL' as const,
       })));
 
+      const processLogs = Array.isArray(processLogsRes?.data) ? processLogsRes.data : [];
+      queue.PROCESSES = processLogs.map((log: any) => ({
+        id: log.id,
+        type: `PROCESS_LOG (${log.processDefinition?.name || 'Process'})`,
+        requester: log.technicianName || log.submittedBy?.username || 'Project Admin',
+        location: log.project?.name || 'Project Location',
+        projectId: log.projectId,
+        projectName: log.project?.name,
+        details: `${log.processDefinition?.name || 'Process'}${log.cycleOrLoadNo ? ` · Cycle ${log.cycleOrLoadNo}` : ''}${log.validationStatus ? ` · Validation: ${log.validationStatus}` : ''}`,
+        quantitySummary: `${log.items?.length || 0} item row(s) · ${log.consumables?.length || 0} consumable(s)`,
+        lineItems: (log.consumables || []).map((c: any, index: number) => ({
+          id: c.id || `proc-cons-${index}`,
+          productName: c.product?.name || 'Consumable',
+          quantity: asDisplayQuantity(c.actualQty),
+          unitName: c.unitNameSnapshot || c.unit?.unitName,
+          label: Number(c.actualQty) !== Number(c.plannedQty)
+            ? `Planned ${asDisplayQuantity(c.plannedQty)}${c.varianceReason ? ` (${c.varianceReason})` : ''}`
+            : undefined,
+        })),
+        createdAt: log.submittedAt ? new Date(log.submittedAt).toLocaleString() : new Date(log.createdAt).toLocaleString(),
+        createdAtRaw: log.submittedAt || log.createdAt,
+        priority: (log.validationStatus === 'FAIL' ? 'URGENT' : 'NORMAL') as 'NORMAL' | 'URGENT',
+      }));
+
       return queue;
     } catch {
       return queue;
@@ -164,6 +192,8 @@ export const approvalsService = {
         } else {
           await apiClient.post(endpoints.departments.approveIssue(id), {}, { idempotencyKey });
         }
+      } else if (tab === 'PROCESSES') {
+        await apiClient.post(endpoints.processes.approveLog(id), {}, { idempotencyKey });
       }
       actionIdempotency.clearKey(actionKey);
     } catch (err) {
@@ -178,12 +208,14 @@ export const approvalsService = {
   ): Promise<void> => {
     if (tab === 'REQUESTS') {
       await apiClient.post(endpoints.stockRequests.reject(id), { reason });
-        } else if (tab === 'DEPARTMENTS') {
+    } else if (tab === 'DEPARTMENTS') {
       if (id.startsWith('batch:')) {
         await apiClient.post(endpoints.departments.rejectIssueBatch(id.slice(6)), { reason });
       } else {
         await apiClient.post(endpoints.departments.rejectIssue(id), { reason });
       }
+    } else if (tab === 'PROCESSES') {
+      await apiClient.post(endpoints.processes.rejectLog(id), { reason });
     }
   },
 

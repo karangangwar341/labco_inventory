@@ -17,6 +17,7 @@ describe('approval requirements settings', () => {
     expect(requirements.manufacturing).toBe(false);
     expect(requirements.departmentIssue).toBe(true);
     expect(requirements.departmentReturn).toBe(true);
+    expect(requirements.processLog).toBe(true);
     expect(requirements.imports).toEqual({ stockIn: true, stockOut: true });
   });
 

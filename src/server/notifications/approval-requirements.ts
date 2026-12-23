@@ -6,6 +6,7 @@ export interface ApprovalRequirements {
   manufacturing: boolean;
   departmentIssue: boolean;
   departmentReturn: boolean;
+  processLog: boolean;
   imports: {
     stockIn: boolean;
     stockOut: boolean;
@@ -24,6 +25,7 @@ export const DEFAULT_APPROVAL_REQUIREMENTS: ApprovalRequirements = {
   manufacturing: false,
   departmentIssue: true,
   departmentReturn: true,
+  processLog: true,
   imports: {
     stockIn: true,
     stockOut: true,
@@ -41,7 +43,7 @@ export function mergeApprovalRequirements(value: unknown): ApprovalRequirements 
       if (typeof value === 'boolean') result.stockRequests[type] = value;
     }
   }
-  for (const key of ['shipmentReceipt', 'manufacturing', 'departmentIssue', 'departmentReturn'] as const) {
+  for (const key of ['shipmentReceipt', 'manufacturing', 'departmentIssue', 'departmentReturn', 'processLog'] as const) {
     if (typeof supplied[key] === 'boolean') result[key] = supplied[key] as never;
   }
   const imports = supplied.imports;

@@ -348,6 +348,62 @@ export const endpoints = {
     createWorkLog: (staffId: string) => `/project-staff/${staffId}/work-logs`,
   },
 
+  processes: {
+    templates: () => "/processes/templates",
+    definitions: (params?: { projectId?: string; includeInactive?: boolean }) => {
+      const q = new URLSearchParams();
+      if (params?.projectId) q.set("projectId", params.projectId);
+      if (params?.includeInactive) q.set("includeInactive", "true");
+      const qs = q.toString();
+      return qs ? `/processes/definitions?${qs}` : "/processes/definitions";
+    },
+    definitionById: (id: string) => `/processes/definitions/${id}`,
+    replaceRules: (id: string) => `/processes/definitions/${id}/rules`,
+    logs: (params?: {
+      projectId?: string;
+      processDefinitionId?: string;
+      status?: string;
+      departmentId?: string;
+      startDate?: string;
+      endDate?: string;
+      search?: string;
+      limit?: number;
+      page?: number;
+    }) => {
+      const q = new URLSearchParams();
+      if (params?.projectId) q.set("projectId", params.projectId);
+      if (params?.processDefinitionId) q.set("processDefinitionId", params.processDefinitionId);
+      if (params?.status) q.set("status", params.status);
+      if (params?.departmentId) q.set("departmentId", params.departmentId);
+      if (params?.startDate) q.set("startDate", params.startDate);
+      if (params?.endDate) q.set("endDate", params.endDate);
+      if (params?.search) q.set("search", params.search);
+      if (params?.limit) q.set("limit", String(params.limit));
+      if (params?.page) q.set("page", String(params.page));
+      const qs = q.toString();
+      return qs ? `/processes/logs?${qs}` : "/processes/logs";
+    },
+    logById: (id: string) => `/processes/logs/${id}`,
+    submitLog: (id: string) => `/processes/logs/${id}/submit`,
+    approveLog: (id: string) => `/processes/logs/${id}/approve`,
+    rejectLog: (id: string) => `/processes/logs/${id}/reject`,
+    reverseLog: (id: string) => `/processes/logs/${id}/reverse`,
+    logAttachment: (id: string) => `/processes/logs/${id}/attachment`,
+    monthlyConsumables: (params: {
+      projectId?: string;
+      processDefinitionId?: string;
+      month: string;
+      format?: "json" | "xlsx";
+    }) => {
+      const q = new URLSearchParams();
+      q.set("month", params.month);
+      if (params.projectId) q.set("projectId", params.projectId);
+      if (params.processDefinitionId) q.set("processDefinitionId", params.processDefinitionId);
+      if (params.format) q.set("format", params.format);
+      return `/processes/monthly-consumables?${q.toString()}`;
+    },
+  },
+
   admin: {
     aiSettings: () => "/admin/ai-settings",
     testAiSettings: () => "/admin/ai-settings/test",

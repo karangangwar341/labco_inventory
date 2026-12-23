@@ -24,6 +24,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { EmptyState } from '@/components/feedback/EmptyState';
+import { enqueueOfflineAction, isNavigatorOnline, isOfflineNetworkError } from '@/lib/offline/sync-engine';
 
 type ActiveTab = 'STAFF' | 'LOGS';
 
@@ -169,10 +170,39 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
   });
 
   const createWorkLogMutation = useMutation({
-    mutationFn: ({ staffId, payload }: { staffId: string; payload: CreateWorkLogPayload }) =>
-      staffService.createWorkLog(staffId, payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.staff.all });
+    mutationFn: async ({ staffId, payload }: { staffId: string; payload: CreateWorkLogPayload }) => {
+      if (!isNavigatorOnline() && user?.id) {
+        await enqueueOfflineAction({
+          userId: user.id,
+          projectId: user.projectId ?? null,
+          kind: 'STAFF_WORK_LOG',
+          title: `Staff Work Log (${payload.logDate || new Date().toISOString().slice(0, 10)})`,
+          submitImmediately: true,
+          payload: { staffId, ...payload } as unknown as Record<string, unknown>,
+        });
+        return null;
+      }
+      try {
+        return await staffService.createWorkLog(staffId, payload);
+      } catch (err) {
+        if (isOfflineNetworkError(err) && user?.id) {
+          await enqueueOfflineAction({
+            userId: user.id,
+            projectId: user.projectId ?? null,
+            kind: 'STAFF_WORK_LOG',
+            title: `Staff Work Log (${payload.logDate || new Date().toISOString().slice(0, 10)})`,
+            submitImmediately: true,
+            payload: { staffId, ...payload } as unknown as Record<string, unknown>,
+          });
+          return null;
+        }
+        throw err;
+      }
+    },
+    onSuccess: (created) => {
+      if (created) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.staff.all });
+      }
       setLoggingWorkStaff(null);
       resetLogForm();
     },

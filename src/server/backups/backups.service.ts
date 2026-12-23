@@ -523,6 +523,8 @@ export class BackupsService {
       issues,
       returns,
       staff,
+      processDefinitions,
+      processLogs,
       systemSettings,
     ] = await Promise.all([
       this.prisma.user.findMany({
@@ -551,6 +553,12 @@ export class BackupsService {
       this.prisma.departmentIssue.findMany({ orderBy: { createdAt: 'desc' }, take: 5000 }),
       this.prisma.departmentReturn.findMany({ orderBy: { createdAt: 'desc' }, take: 5000 }),
       this.prisma.projectStaffMember.findMany({ include: { workLogs: true } }),
+      this.prisma.processDefinition?.findMany
+        ? this.prisma.processDefinition.findMany({ include: { rules: true } })
+        : Promise.resolve([]),
+      this.prisma.processLog?.findMany
+        ? this.prisma.processLog.findMany({ include: { items: true, consumables: true }, orderBy: { logDate: 'desc' }, take: 5000 })
+        : Promise.resolve([]),
       this.prisma.systemSetting.findMany(),
     ]);
 
@@ -600,6 +608,8 @@ export class BackupsService {
           departmentIssues: issues.length,
           departmentReturns: returns.length,
           staff: staff.length,
+          processDefinitions: processDefinitions.length,
+          processLogs: processLogs.length,
           systemSettings: systemSettings.length,
         },
       },
@@ -623,6 +633,8 @@ export class BackupsService {
         departmentIssues: issues,
         departmentReturns: returns,
         projectStaffMembers: staff,
+        processDefinitions,
+        processLogs,
         systemSettings: sanitizedSystemSettings,
       },
     };

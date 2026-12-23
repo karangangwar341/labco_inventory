@@ -15,6 +15,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { buildDateFilter } from '../common/date-filter.util';
+import { buildMonthlyConsumablesRollup } from '../processes/process-calculator';
 import type { AuthenticatedUser } from '../auth/decorators/current-user.decorator';
 import {
   ReportType,
@@ -92,7 +93,9 @@ export class ReportsService {
   ) {
     if (
       user.role === UserRole.STORE_ADMIN &&
-      (reportType === ReportType.PROJECT_CONSUMPTION || reportType === ReportType.PRODUCTION_RUNS)
+      (reportType === ReportType.PROJECT_CONSUMPTION ||
+        reportType === ReportType.PRODUCTION_RUNS ||
+        reportType === ReportType.MONTHLY_PROCESS_CONSUMABLES)
     ) {
       throw new ForbiddenException('Store Admin cannot view project-side activity reports');
     }
@@ -126,6 +129,10 @@ export class ReportsService {
           throw new ForbiddenException('Missing stock report is available to Super Admin only');
         }
         rows = await this.generateMissingStockReport(scopedLocationIds, query);
+        break;
+
+      case ReportType.MONTHLY_PROCESS_CONSUMABLES:
+        rows = await this.generateMonthlyProcessConsumablesReport(user, query);
         break;
 
       default:
@@ -165,6 +172,44 @@ export class ReportsService {
       rowCount: rows.length,
       data: rows,
     };
+  }
+
+  private async generateMonthlyProcessConsumablesReport(
+    user: AuthenticatedUser,
+    query: QueryReportDto,
+  ): Promise<Record<string, any>[]> {
+    let projectId = query.projectId;
+    if (user.role === UserRole.PROJECT_ADMIN) {
+      const dbUser = await this.prisma.user.findUnique({ where: { id: user.id }, select: { projectId: true } });
+      projectId = dbUser?.projectId || undefined;
+    }
+
+    const where: Prisma.ProcessLogWhereInput = { status: 'POSTED' };
+    if (projectId) where.projectId = projectId;
+    if (query.startDate || query.endDate) {
+      const dateFilter = buildDateFilter(query.startDate, query.endDate);
+      if (dateFilter) where.logDate = dateFilter;
+    }
+
+    const logs = await this.prisma.processLog.findMany({
+      where,
+      include: {
+        processDefinition: { select: { id: true, name: true, code: true } },
+        items: {
+          orderBy: [{ sortOrder: 'asc' }],
+          include: { department: { select: { id: true, name: true } } },
+        },
+        consumables: {
+          orderBy: [{ sortOrder: 'asc' }],
+          include: { product: { select: { id: true, name: true } } },
+        },
+      },
+      orderBy: [{ logDate: 'asc' }],
+    });
+
+    const monthKey = (query.startDate || new Date().toISOString()).slice(0, 7);
+    const rollup = buildMonthlyConsumablesRollup(logs, monthKey);
+    return rollup.summaryByConsumable.map((r) => ({ ...r }));
   }
 
   // ==========================================

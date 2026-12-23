@@ -2,6 +2,7 @@ export type ApprovalTab =
   | 'REQUESTS'
   | 'SHIPMENTS'
   | 'DEPARTMENTS'
+  | 'PROCESSES'
   | 'CORRECTIONS';
 
 export interface QueueItem {

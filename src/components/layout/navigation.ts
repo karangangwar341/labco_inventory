@@ -71,11 +71,12 @@ export const MAIN_DOMAINS: MainDomain[] = [
   {
     id: 'manufacturing',
     label: 'Production',
-    defaultHref: '/manufacturing',
+    defaultHref: '/processes',
     iconName: 'manufacturing',
     roles: ['PROJECT_ADMIN'],
-    matchPaths: ['/manufacturing', '/departments'],
+    matchPaths: ['/processes', '/manufacturing', '/departments'],
     subItems: [
+      { href: '/processes', label: 'Daily Process Logs', roles: ['PROJECT_ADMIN'] },
       { href: '/manufacturing', label: 'Production Runs & Batches' },
       { href: '/departments', label: 'Department Usage & Stock', roles: ['PROJECT_ADMIN'] },
     ],

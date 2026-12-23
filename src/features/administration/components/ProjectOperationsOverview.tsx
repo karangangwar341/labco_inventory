@@ -34,6 +34,7 @@ import { BulkCatalogModal } from "@/features/catalog/components/BulkCatalogModal
 import { CloneCatalogModal } from "@/features/catalog/components/CloneCatalogModal";
 import { ManufacturingView } from "@/features/manufacturing/components/ManufacturingView";
 import { StaffManagementView } from "@/features/staff/components/StaffManagementView";
+import { ProcessesView } from "@/features/processes/components/ProcessesView";
 import {
   DateQuickFilterBar,
   DateQuickFilter,
@@ -65,7 +66,7 @@ type IndentGroupType = {
   isFullyFulfilled: boolean;
 };
 
-type SubTab = "OVERVIEW" | "MANUFACTURING" | "STAFF" | "DEPARTMENTS" | "LEDGER";
+type SubTab = "OVERVIEW" | "PROCESSES" | "MANUFACTURING" | "STAFF" | "DEPARTMENTS" | "LEDGER";
 
 const getText = (row: ReportRow, key: string, fallback = "-") => {
   const value = row[key];
@@ -84,7 +85,8 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
 
   const tabParam = searchParams.get("tab")?.toUpperCase();
   const [activeTab, setActiveTab] = useState<SubTab>(
-    tabParam === "MANUFACTURING" ||
+    tabParam === "PROCESSES" ||
+      tabParam === "MANUFACTURING" ||
       tabParam === "STAFF" ||
       tabParam === "DEPARTMENTS" ||
       tabParam === "LEDGER"
@@ -95,7 +97,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
   useEffect(() => {
     if (
       tabParam &&
-      ["OVERVIEW", "MANUFACTURING", "STAFF", "DEPARTMENTS", "LEDGER"].includes(
+      ["OVERVIEW", "PROCESSES", "MANUFACTURING", "STAFF", "DEPARTMENTS", "LEDGER"].includes(
         tabParam,
       )
     ) {
@@ -510,6 +512,17 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
 
         <button
           type="button"
+          onClick={() => handleTabChange("PROCESSES")}
+          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "PROCESSES"
+              ? "bg-blue-600 text-white shadow-2xs"
+              : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
+            }`}
+        >
+          <span>Daily Processes &amp; Consumables</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => handleTabChange("MANUFACTURING")}
           className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "MANUFACTURING"
               ? "bg-blue-600 text-white shadow-2xs"
@@ -582,6 +595,11 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
           )}
         </button>
       </div>
+
+      {/* Sub-Tab: DAILY PROCESSES & MONTHLY CONSUMABLES */}
+      {activeTab === "PROCESSES" && (
+        <ProcessesView projectId={projectId} embedded />
+      )}
 
       {/* Sub-Tab 1: OVERVIEW */}
       {activeTab === "OVERVIEW" && (

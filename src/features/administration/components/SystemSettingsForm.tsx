@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
     manufacturing: true,
     departmentIssue: true,
     departmentReturn: true,
+    processLog: true,
     imports: { stockIn: true, stockOut: true },
   },
 };
@@ -76,6 +77,7 @@ const APPROVAL_LABELS = [
   ['manufacturing', 'Manufacturing runs'],
   ['departmentIssue', 'Department issue batches'],
   ['departmentReturn', 'Department returns'],
+  ['processLog', 'Daily process logs'],
   ['imports.stockIn', 'Stock-in imports'],
   ['imports.stockOut', 'Stock-out imports'],
 ] as const;
@@ -88,7 +90,7 @@ function setApprovalRequirement(settings: NotificationSettings, key: string, val
   if (group === 'imports' && field) {
     return { ...settings, approvalRequirements: { ...settings.approvalRequirements, imports: { ...settings.approvalRequirements.imports, [field]: value } } };
   }
-  if (group === 'shipmentReceipt' || group === 'manufacturing' || group === 'departmentIssue' || group === 'departmentReturn') {
+  if (group === 'shipmentReceipt' || group === 'manufacturing' || group === 'departmentIssue' || group === 'departmentReturn' || group === 'processLog') {
     return { ...settings, approvalRequirements: { ...settings.approvalRequirements, [group]: value } };
   }
   return settings;
