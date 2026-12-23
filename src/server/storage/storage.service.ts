@@ -211,10 +211,16 @@ export class StorageService implements IStorageService, OnModuleInit {
   }
 
   private resolveSafeLocalPath(key: string): string {
+    if (!key || key.includes('\0')) {
+      throw new Error('Security violation: Invalid storage key.');
+    }
     const normalizedKey = key.replace(/^[/\\]+/, '');
     const baseResolved = path.resolve(this.localBasePath);
     const fullPath = path.resolve(baseResolved, normalizedKey);
-    if (!fullPath.startsWith(baseResolved)) {
+    const basePrefix = baseResolved.endsWith(path.sep)
+      ? baseResolved
+      : `${baseResolved}${path.sep}`;
+    if (fullPath !== baseResolved && !fullPath.startsWith(basePrefix)) {
       throw new Error(`Security violation: Storage key "${key}" resolves outside of local base path.`);
     }
     return fullPath;

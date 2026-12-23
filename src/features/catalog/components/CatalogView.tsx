@@ -1006,35 +1006,35 @@ export function CatalogView() {
               {/* Collapsible Dropdown Filters on Mobile, grid on desktop */}
               <div className={`${showMobileFilters ? 'grid' : 'hidden'} sm:grid grid-cols-2 ${role === 'PROJECT_ADMIN' ? 'lg:grid-cols-3' : 'lg:grid-cols-4'} gap-2 sm:gap-2.5`}>
                 {/* Category Filter */}
-                <select
+                <Select
+                  size="sm"
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                 >
                   <option value="ALL">All Categories ({categories.length})</option>
                   {roots.map((root) => {
                     const subs = subcategoriesByParent.get(root.id) || [];
                     return (
                       <React.Fragment key={root.id}>
-                        <option value={root.id} className="font-semibold text-slate-900">
+                        <option value={root.id}>
                           📁 {root.name} ({productCountByCat.get(root.id) || 0})
                         </option>
                         {subs.map((sub) => (
-                          <option key={sub.id} value={sub.id} className="text-slate-600">
+                          <option key={sub.id} value={sub.id}>
                             &nbsp;&nbsp;&nbsp;&nbsp;↳ {sub.name} ({productCountByCat.get(sub.id) || 0})
                           </option>
                         ))}
                       </React.Fragment>
                     );
                   })}
-                </select>
+                </Select>
 
                 {/* Brand Filter */}
                 {role !== 'PROJECT_ADMIN' && (
-                  <select
+                  <Select
+                    size="sm"
                     value={selectedBrand}
                     onChange={(e) => setSelectedBrand(e.target.value)}
-                    className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                   >
                     <option value="ALL">All Brands ({brands.length})</option>
                     {brands.map((b) => (
@@ -1042,31 +1042,31 @@ export function CatalogView() {
                         🏢 {b}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 )}
 
                 {/* Manufactured Filter */}
-                <select
+                <Select
+                  size="sm"
                   value={selectedKind}
                   onChange={(e) => setSelectedKind(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                 >
                   <option value="ALL">All Products</option>
                   <option value="MANUFACTURED_PRODUCT">Manufactured Only</option>
                   <option value="RAW_MATERIAL">Standard Only</option>
-                </select>
+                </Select>
 
                 {/* Status Filter */}
-                <select
+                <Select
+                  size="sm"
                   value={selectedStatus}
                   onChange={(e) => setSelectedStatus(e.target.value)}
-                  className="px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                 >
                   <option value="ALL">All Statuses</option>
                   <option value="APPROVED">Approved</option>
                   <option value="PENDING_APPROVAL">Pending Approval</option>
                   <option value="REJECTED">Rejected</option>
-                </select>
+                </Select>
               </div>
 
               {/* Active Filters Row */}

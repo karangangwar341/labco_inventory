@@ -14,6 +14,7 @@ import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { DataTable, ColumnDef } from '../../../components/ui/DataTable';
+import { Select } from '../../../components/ui/Select';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
@@ -24,6 +25,7 @@ import {
   isDateInRange,
   getDateRangeFromFilter,
 } from '../../../components/data-display/DateQuickFilterBar';
+import { FilterToolbar, ActiveFilterChip } from '../../../components/data-display/FilterToolbar';
 
 const EMPTY_QUEUE: Record<ApprovalTab, QueueItem[]> = {
   REQUESTS: [],
@@ -54,7 +56,7 @@ export function ApprovalsQueue() {
   const idParam = searchParams.get('id');
   const isAuthorized = canApproveWorkflows(user?.role);
 
-  const VALID_DATE_FILTERS: DateQuickFilter[] = ['TODAY', 'YESTERDAY', 'LAST_WEEK', 'LAST_MONTH', 'ALL'];
+  const VALID_DATE_FILTERS: DateQuickFilter[] = ['TODAY', 'YESTERDAY', 'LAST_WEEK', 'LAST_MONTH', 'CUSTOM', 'ALL'];
   const dateParam = searchParams.get('dateRange') as DateQuickFilter | null;
 
   const [activeTab, setActiveTab] = useState<ApprovalTab>(() => {
@@ -82,12 +84,12 @@ export function ApprovalsQueue() {
     return 'TODAY';
   });
 
+  const [customStart, setCustomStart] = useState(() => searchParams.get('customStart') || '');
+  const [customEnd, setCustomEnd] = useState(() => searchParams.get('customEnd') || '');
   const { startDate, endDate } = useMemo(
-    () => getDateRangeFromFilter(dateFilter),
-    [dateFilter],
+    () => getDateRangeFromFilter(dateFilter, customStart, customEnd),
+    [dateFilter, customStart, customEnd],
   );
-  const [customStart, setCustomStart] = useState('');
-  const [customEnd, setCustomEnd] = useState('');
 
   // Persist tab & filter state across queue switches (SA-01)
   useEffect(() => {
@@ -96,11 +98,15 @@ export function ApprovalsQueue() {
     params.set('tab', activeTab);
     if (dateFilter !== 'TODAY') params.set('dateRange', dateFilter);
     else params.delete('dateRange');
+    if (dateFilter === 'CUSTOM' && customStart) params.set('customStart', customStart);
+    else params.delete('customStart');
+    if (dateFilter === 'CUSTOM' && customEnd) params.set('customEnd', customEnd);
+    else params.delete('customEnd');
     if (priorityFilter !== 'ALL') params.set('priority', priorityFilter);
     else params.delete('priority');
     const newQuery = params.toString() ? `?${params.toString()}` : '';
     window.history.replaceState(null, '', `${window.location.pathname}${newQuery}`);
-  }, [activeTab, dateFilter, priorityFilter]);
+  }, [activeTab, dateFilter, customStart, customEnd, priorityFilter]);
 
   // Query: Projects for project-based filtering
   const { data: projects = [] } = useQuery({
@@ -204,10 +210,10 @@ export function ApprovalsQueue() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
 
-  // Clear selections when switching tab, project, or date
+  // Clear selections when switching tab, project, date, priority, or search
   useEffect(() => {
     setSelectedIds([]);
-  }, [activeTab, selectedProjectId, dateFilter]);
+  }, [activeTab, selectedProjectId, dateFilter, customStart, customEnd, priorityFilter, requesterSearch]);
 
   const allCurrentTabList = items[activeTab] || [];
 
@@ -499,10 +505,10 @@ export function ApprovalsQueue() {
         minWidth: '210px',
         valign: 'top',
         cell: (item) => (
-          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+          <div className="flex items-center justify-end gap-2 whitespace-nowrap">
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={() => setSelectedDetailItem(item)}
             >
               Inspect
@@ -512,7 +518,7 @@ export function ApprovalsQueue() {
               <>
                 <Button
                   variant="primary"
-                  size="sm"
+                  size="md"
                   onClick={() => handleApprove(item)}
                   disabled={approveMutation.isPending}
                 >
@@ -520,8 +526,9 @@ export function ApprovalsQueue() {
                 </Button>
                 {activeTab !== 'SHIPMENTS' && (
                   <Button
-                    variant="danger"
-                    size="sm"
+                    variant="ghost"
+                    size="md"
+                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                     onClick={() => setRejectingItem(item)}
                     disabled={rejectMutation.isPending}
                   >
@@ -534,7 +541,7 @@ export function ApprovalsQueue() {
         ),
       },
     ],
-    [isAuthorized, activeTab, approveMutation.isPending, rejectMutation.isPending, selectedIds, isAllSelected]
+    [isAuthorized, activeTab, approveMutation.isPending, rejectMutation.isPending, selectedIds, isAllSelected, currentTabItems]
   );
 
   return (
@@ -556,7 +563,7 @@ export function ApprovalsQueue() {
       )}
 
       {actionSuccess && (
-        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center justify-between shadow-xs animate-fadeIn">
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center justify-between shadow-xs animate-fade-in">
           <div className="flex items-center gap-2">
             <svg className="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -605,106 +612,100 @@ export function ApprovalsQueue() {
         ))}
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="p-2.5 sm:p-3.5 bg-white border border-slate-200/80 rounded-xl space-y-2.5 sm:space-y-3 text-xs shadow-xs">
-        {/* Search Input + Mobile Filter Toggle */}
-        <div className="flex items-center gap-2">
-          <div className="w-full relative flex-1">
-            <svg className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              type="text"
-              placeholder="Search requester or reference..."
-              value={requesterSearch}
-              onChange={(e) => setRequesterSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-900 placeholder-slate-400 focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-1 focus:ring-blue-600 transition-all text-xs"
+      {/* Minimalist Filter and Search Toolbar */}
+      <FilterToolbar
+        searchValue={requesterSearch}
+        onSearchChange={setRequesterSearch}
+        searchPlaceholder="Search requester or reference..."
+        hasActiveFilters={
+          priorityFilter !== 'ALL' ||
+          Boolean(selectedProjectId) ||
+          dateFilter !== 'TODAY' ||
+          Boolean(requesterSearch)
+        }
+        onResetAll={() => {
+          setPriorityFilter('ALL');
+          setSelectedProjectId('');
+          setDateFilter('TODAY');
+          setCustomStart('');
+          setCustomEnd('');
+          setRequesterSearch('');
+        }}
+        activeFilterCount={
+          (priorityFilter !== 'ALL' ? 1 : 0) + (selectedProjectId ? 1 : 0)
+        }
+        dateControl={
+          <DateQuickFilterBar
+            value={dateFilter}
+            onChange={setDateFilter}
+            customStart={customStart}
+            customEnd={customEnd}
+            onCustomStartChange={setCustomStart}
+            onCustomEndChange={setCustomEnd}
+            totalOlderCount={olderItemsCount}
+            onViewOlder={() => setDateFilter('ALL')}
+          />
+        }
+        filtersContent={
+          <>
+            <Select
+              label="Priority"
+              size="sm"
+              searchable={false}
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value as 'ALL' | 'URGENT' | 'NORMAL')}
+              options={[
+                { value: 'ALL', label: 'All Priorities' },
+                { value: 'URGENT', label: 'Urgent' },
+                { value: 'NORMAL', label: 'Normal' },
+              ]}
             />
-          </div>
 
-          <button
-            type="button"
-            onClick={() => setShowMobileFilters(!showMobileFilters)}
-            className={`sm:hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 shrink-0 transition-colors ${
-              priorityFilter !== 'ALL' || selectedProjectId || dateFilter !== 'TODAY' || showMobileFilters
-                ? 'bg-blue-50 border-blue-300 text-blue-700'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-            </svg>
-            <span>Filters</span>
-            {(priorityFilter !== 'ALL' || Boolean(selectedProjectId) || dateFilter !== 'TODAY') && (
-              <span className="w-2 h-2 rounded-full bg-blue-600 inline-block" />
-            )}
-          </button>
-        </div>
-
-        {/* Collapsible on mobile, visible on sm+ */}
-        <div className={`${showMobileFilters ? 'space-y-2.5' : 'hidden'} sm:block sm:space-y-3`}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1 sm:pt-0">
-            {/* Priority Filter */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-500 font-medium shrink-0 text-xs">Priority:</span>
-              <div className="flex items-center gap-1">
-                {(['ALL', 'URGENT', 'NORMAL'] as const).map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setPriorityFilter(p)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                      priorityFilter === p
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'bg-slate-100/80 text-slate-600 hover:bg-slate-200/80'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Project Filter (Super Admin / Authorized) */}
             {isAuthorized && (
-              <div className="flex items-center gap-1.5 w-full sm:w-auto">
-                <span className="text-slate-500 font-medium shrink-0 text-xs">Project:</span>
-                <select
-                  value={selectedProjectId}
-                  onChange={(e) => setSelectedProjectId(e.target.value)}
-                  className="w-full sm:w-auto px-2.5 py-1 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-blue-600 focus:bg-white text-xs"
-                >
-                  <option value="">All Projects</option>
-                  {projects.map((c: any) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Select
+                label="Project"
+                size="sm"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+              >
+                <option value="">All Projects</option>
+                {projects.map((c: any) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
             )}
-          </div>
-
-          {/* Date Filter Bar */}
-          <div className="pt-2 border-t border-slate-100 overflow-x-auto whitespace-nowrap scrollbar-none">
-            <DateQuickFilterBar
-              value={dateFilter}
-              onChange={setDateFilter}
-              customStart={customStart}
-              customEnd={customEnd}
-              onCustomStartChange={setCustomStart}
-              onCustomEndChange={setCustomEnd}
-              totalOlderCount={olderItemsCount}
-              onViewOlder={() => setDateFilter('ALL')}
-            />
-          </div>
-        </div>
-      </div>
+          </>
+        }
+        chips={(() => {
+          const list: ActiveFilterChip[] = [];
+          if (priorityFilter !== 'ALL') {
+            list.push({
+              key: 'priority',
+              label: 'Priority',
+              value: priorityFilter === 'URGENT' ? 'Urgent' : 'Normal',
+              onRemove: () => setPriorityFilter('ALL'),
+            });
+          }
+          if (selectedProjectId) {
+            const name = projects.find((c: any) => c.id === selectedProjectId)?.name ?? 'Selected';
+            list.push({
+              key: 'project',
+              label: 'Project',
+              value: name,
+              onRemove: () => setSelectedProjectId(''),
+            });
+          }
+          return list;
+        })()}
+      />
 
       
 
       {/* Floating Multi-Row Batch Action Bar */}
       {selectedIds.length > 0 && (
-        <div className="p-3.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white rounded-xl shadow-md border border-blue-500/80 flex flex-wrap items-center justify-between gap-3 text-xs animate-fadeIn">
+        <div className="p-3.5 bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-700 text-white rounded-xl shadow-md border border-blue-500/80 flex flex-wrap items-center justify-between gap-3 text-xs animate-fade-in">
           <div className="flex items-center gap-3">
             <span className="w-6 h-6 rounded-full bg-white/20 flex items-center justify-center font-bold text-white text-xs">
               {selectedIds.length}
@@ -826,7 +827,10 @@ export function ApprovalsQueue() {
                 <>
                   {activeTab !== 'SHIPMENTS' && (
                     <Button
-                      variant="danger"
+                      variant="ghost"
+                      size="md"
+                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                      disabled={approveMutation.isPending || rejectMutation.isPending}
                       onClick={() => {
                         setRejectingItem(selectedDetailItem);
                         setSelectedDetailItem(null);
@@ -837,6 +841,9 @@ export function ApprovalsQueue() {
                   )}
                   <Button
                     variant="primary"
+                    size="lg"
+                    disabled={approveMutation.isPending}
+                    isLoading={approveMutation.isPending}
                     onClick={() => handleApprove(selectedDetailItem)}
                   >
                     {activeTab === 'SHIPMENTS' ? 'Approve receipt & stock in' : 'Approve & Commit'}
@@ -908,7 +915,8 @@ export function ApprovalsQueue() {
             </Button>
             <Button
               variant="danger"
-              disabled={!rejectionReason.trim()}
+              disabled={!rejectionReason.trim() || rejectMutation.isPending}
+              isLoading={rejectMutation.isPending}
               onClick={handleConfirmReject}
             >
               Confirm Rejection &amp; Release Stock

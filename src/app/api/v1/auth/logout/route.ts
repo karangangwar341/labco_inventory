@@ -7,7 +7,13 @@ export async function POST(req: Request) {
     const user = await authenticateUser(req);
     const result = await container.authService.logout(user.id, user.sessionId);
     const response = NextResponse.json(result);
-    response.cookies.delete('session_token');
+    response.cookies.set('session_token', '', {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
     return response;
   } catch (error) {
     return handleApiError(error);

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
+import { Select } from '../../../components/ui/Select';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { useAuth } from '../../../features/auth/auth.store';
@@ -11,7 +12,7 @@ import { importsService } from '../imports.service';
 import { ImportBatch, ImportRow } from '../imports.types';
 import { inventoryService } from '../../inventory/inventory.service';
 import { useQueryClient } from '@tanstack/react-query';
-import * as XLSX from 'xlsx';
+import type * as XLSXType from 'xlsx';
 import { queryKeys } from '../../../lib/query/query-keys';
 
 export function ImportsReview() {
@@ -153,8 +154,9 @@ export function ImportsReview() {
     }
   };
 
-  const handleDownloadSample = (format: 'csv' | 'xlsx') => {
-    if (importIntent === 'PRODUCT_CATALOG') {
+  const handleDownloadSample = async (format: 'csv' | 'xlsx') => {
+    try {
+      if (importIntent === 'PRODUCT_CATALOG') {
       const sampleHeaders = [
         'category',
         'subcategory',
@@ -208,6 +210,7 @@ export function ImportsReview() {
         a.click();
         URL.revokeObjectURL(url);
       } else {
+        const XLSX: typeof XLSXType = await import('xlsx');
         const wb = XLSX.utils.book_new();
         const ws = XLSX.utils.aoa_to_sheet([sampleHeaders, ...sampleRows]);
         ws['!cols'] = sampleHeaders.map((h) => ({ wch: Math.max(h.length + 4, 18) }));
@@ -233,11 +236,15 @@ export function ImportsReview() {
       a.click();
       URL.revokeObjectURL(url);
     } else {
+      const XLSX: typeof XLSXType = await import('xlsx');
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.aoa_to_sheet([sampleHeaders, ...sampleRows]);
       ws['!cols'] = sampleHeaders.map((h) => ({ wch: Math.max(h.length + 4, 16) }));
       XLSX.utils.book_append_sheet(wb, ws, 'ImportTemplate');
       XLSX.writeFile(wb, 'stock_import_sample_template.xlsx');
+    }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to generate sample template.');
     }
   };
 
@@ -427,17 +434,18 @@ export function ImportsReview() {
         <div className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-3 text-xs shadow-xs">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-slate-900">Current Upload:</span>
-            <select
+            <Select
+              size="sm"
+              wrapperClassName="w-72"
               value={selectedBatchId || ''}
               onChange={(e) => handleSelectBatch(e.target.value)}
-              className="bg-white border border-slate-200 rounded-md px-2 py-1 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
             >
               {batches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.fileName} ({b.status}) - {b.totalRows} items scanned
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {activeBatch && (
@@ -471,15 +479,14 @@ export function ImportsReview() {
           <label className="text-xs font-semibold text-slate-800 block">
             Type of Movement
           </label>
-          <select
+          <Select
             value={importIntent}
             onChange={(e) => setImportIntent(e.target.value as any)}
-            className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
           >
             <option value="STOCK_IN">📥 Stock In (Supplier Delivery / Adding Inventory)</option>
             <option value="STOCK_OUT">📤 Stock Out (Dispatch / Issuing Inventory)</option>
             <option value="PRODUCT_CATALOG">📦 Product Catalog (Create Products, Categories &amp; Subcategories)</option>
-          </select>
+          </Select>
           <p className="text-[11px] text-slate-500">
             Choose whether this document is for receiving or dispatching.
           </p>
@@ -488,14 +495,13 @@ export function ImportsReview() {
         {importIntent !== 'PRODUCT_CATALOG' ? (
           <div className="p-4 rounded-xl bg-white border border-slate-200 space-y-2 shadow-xs">
             <label className="text-xs font-semibold text-slate-800 block">Store Location</label>
-            <select
+            <Select
               value={defaultLocationId}
               onChange={(e) => setDefaultLocationId(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-lg p-2 text-xs text-slate-900 focus:outline-none focus:border-blue-600"
             >
               <option value="">Choose your store or warehouse...</option>
               {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
-            </select>
+            </Select>
             <p className="text-[11px] text-slate-500">Where should these items be placed once approved?</p>
           </div>
         ) : (

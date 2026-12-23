@@ -164,6 +164,15 @@ export class InventoryService {
       }];
     }
 
+    if (this.locationsCache.size >= 100) {
+      for (const [k, entry] of this.locationsCache) {
+        if (entry.expiresAt <= now) this.locationsCache.delete(k);
+      }
+      if (this.locationsCache.size >= 100) {
+        const oldestKey = this.locationsCache.keys().next().value;
+        if (oldestKey !== undefined) this.locationsCache.delete(oldestKey);
+      }
+    }
     this.locationsCache.set(cacheKey, { data: result, expiresAt: now + 45_000 });
     return result;
   }
@@ -182,7 +191,7 @@ export class InventoryService {
       if (user.role === UserRole.STORE_ADMIN) {
         const warehouseId =
           user.warehouseId ||
-          (await this.prisma.user.findUnique({ where: { id: user.id } }))?.warehouseId;
+          (await this.prisma.user.findUnique({ where: { id: user.id }, select: { warehouseId: true } }))?.warehouseId;
         if (!warehouseId) return { count: 0 };
         const loc = await this.prisma.stockLocation.findUnique({ where: { warehouseId } });
         if (!loc) return { count: 0 };
@@ -190,7 +199,7 @@ export class InventoryService {
       } else if (user.role === UserRole.PROJECT_ADMIN) {
         const projectId =
           user.projectId ||
-          (await this.prisma.user.findUnique({ where: { id: user.id } }))?.projectId;
+          (await this.prisma.user.findUnique({ where: { id: user.id }, select: { projectId: true } }))?.projectId;
         if (!projectId) return { count: 0 };
         const loc = await this.prisma.stockLocation.findUnique({ where: { projectId } });
         if (!loc) return { count: 0 };
@@ -221,6 +230,15 @@ export class InventoryService {
       count = 0;
     }
 
+    if (this.lowStockCountCache.size >= 200) {
+      for (const [k, entry] of this.lowStockCountCache) {
+        if (entry.expiresAt <= now) this.lowStockCountCache.delete(k);
+      }
+      if (this.lowStockCountCache.size >= 200) {
+        const oldestKey = this.lowStockCountCache.keys().next().value;
+        if (oldestKey !== undefined) this.lowStockCountCache.delete(oldestKey);
+      }
+    }
     this.lowStockCountCache.set(cacheKey, { count, expiresAt: now + 30_000 });
     return { count };
   }

@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Select } from '@/components/ui/Select';
 import { catalogService } from '../catalog.service';
 import { administrationService } from '@/features/administration/administration.service';
 import { invalidation } from '@/lib/query/invalidation';
@@ -574,10 +575,11 @@ export function CloneCatalogModal({
                   className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 shadow-2xs"
                 />
               </div>
-              <select
+              <Select
+                size="sm"
+                wrapperClassName="w-56 shrink-0"
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 shadow-2xs max-w-xs"
               >
                 <option value="">All Categories ({categories.length})</option>
                 {rootCategories.map((c) => (
@@ -585,7 +587,7 @@ export function CloneCatalogModal({
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             {/* Quick Actions Row */}

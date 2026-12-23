@@ -12,14 +12,22 @@ import {
 const ipRequests = new Map<string, { timestamps: number[] }>();
 const windowMs = 60 * 1000;
 const maxRequests = 10;
+const maxTrackedIps = 5000;
 let lastCleanupAt = 0;
 
 function checkLoginRateLimit(ip: string) {
   const now = Date.now();
-  if (now - lastCleanupAt >= windowMs) {
+  if (now - lastCleanupAt >= windowMs || ipRequests.size >= maxTrackedIps) {
     for (const [knownIp, record] of ipRequests) {
       if (record.timestamps.every((t) => now - t >= windowMs)) {
         ipRequests.delete(knownIp);
+      }
+    }
+    // Bound memory usage even under rotating spoofed IP headers
+    if (ipRequests.size >= maxTrackedIps) {
+      const oldestKey = ipRequests.keys().next().value;
+      if (oldestKey !== undefined) {
+        ipRequests.delete(oldestKey);
       }
     }
     lastCleanupAt = now;
@@ -72,8 +80,9 @@ export async function POST(req: Request) {
       ipAddress,
     });
 
-    const response = NextResponse.json(authResponse);
-    response.cookies.set('session_token', authResponse.accessToken, {
+    const { accessToken, ...publicAuthResponse } = authResponse;
+    const response = NextResponse.json(publicAuthResponse);
+    response.cookies.set('session_token', accessToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',

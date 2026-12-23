@@ -17,10 +17,17 @@ export function Modal({
   children,
   maxWidth = 'md',
 }: ModalProps) {
+  const titleId = React.useId();
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
+      if (e.key === 'Escape') {
+        // Ignore Escape if a nested portal popover (Select/DatePicker) is currently open
+        if (document.querySelector('[data-portal-popover="true"]')) {
+          return;
+        }
+        if (isOpen) {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -56,11 +63,11 @@ export function Modal({
         className={`relative w-full ${widthStyles[maxWidth]} bg-white border border-slate-200/90 rounded-2xl p-6 shadow-2xl shadow-slate-900/10 text-slate-900 animate-modal-pop z-10 max-h-[90vh] flex flex-col`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="modal-title"
+        aria-labelledby={titleId}
       >
         <div className="flex items-start justify-between pb-4 border-b border-slate-100">
           <div>
-            <h3 id="modal-title" className="text-base font-semibold text-slate-900 tracking-tight">
+            <h3 id={titleId} className="text-base font-semibold text-slate-900 tracking-tight">
               {title}
             </h3>
             {description && (
@@ -68,6 +75,7 @@ export function Modal({
             )}
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 -mr-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
             aria-label="Close dialog"

@@ -39,7 +39,7 @@ export interface MainDomain {
 export const MAIN_DOMAINS: MainDomain[] = [
   {
     id: 'operations',
-    label: 'Daily Operations',
+    label: 'Overview',
     defaultHref: '/',
     iconName: 'overview',
     roles: ['SUPER_ADMIN', 'STORE_ADMIN', 'PROJECT_ADMIN'],
@@ -55,7 +55,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
   },
   {
     id: 'requests',
-    label: 'Stock Movements',
+    label: 'Requests',
     defaultHref: '/requests',
     iconName: 'requests',
     roles: ['SUPER_ADMIN', 'STORE_ADMIN', 'PROJECT_ADMIN'],
@@ -70,7 +70,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
   },
   {
     id: 'manufacturing',
-    label: 'Production & Factory',
+    label: 'Production',
     defaultHref: '/manufacturing',
     iconName: 'manufacturing',
     roles: ['PROJECT_ADMIN'],
@@ -78,12 +78,11 @@ export const MAIN_DOMAINS: MainDomain[] = [
     subItems: [
       { href: '/manufacturing', label: 'Production Runs & Batches' },
       { href: '/departments', label: 'Department Usage & Stock', roles: ['PROJECT_ADMIN'] },
-      { href: '/staff', label: 'Staff & Daily Work Logs', roles: ['PROJECT_ADMIN'] },
     ],
   },
   {
     id: 'staff',
-    label: 'Team & Staff',
+    label: 'Staff',
     defaultHref: '/staff',
     iconName: 'users',
     roles: ['PROJECT_ADMIN'],
@@ -94,7 +93,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
   },
   {
     id: 'catalog',
-    label: 'Product Catalog',
+    label: 'Catalog',
     defaultHref: '/catalog',
     iconName: 'catalog',
     roles: ['SUPER_ADMIN', 'STORE_ADMIN', 'PROJECT_ADMIN'],
@@ -105,7 +104,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
   },
   {
     id: 'reports',
-    label: 'Reports & Downloads',
+    label: 'Reports',
     defaultHref: '/reports',
     iconName: 'reports',
     roles: ['SUPER_ADMIN', 'STORE_ADMIN', 'PROJECT_ADMIN'],
@@ -116,7 +115,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
   },
   {
     id: 'admin',
-    label: 'System Administration',
+    label: 'Administration',
     defaultHref: '/admin/projects',
     iconName: 'settings',
     roles: ['SUPER_ADMIN'],

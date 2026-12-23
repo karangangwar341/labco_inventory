@@ -109,11 +109,28 @@ export class RequestsService {
 
     const processed = [];
 
-    for (const line of lines) {
-      const product = await tx.product.findUnique({
-        where: { id: line.productId },
+    // Batch-preload all referenced products in one query to avoid per-line N+1 round-trips
+    const uniqueProductIds = Array.from(new Set(lines.map((l) => l.productId)));
+    const productsById = new Map<string, any>();
+    if (typeof tx.product.findMany === 'function' && uniqueProductIds.length > 0) {
+      const foundProducts = await tx.product.findMany({
+        where: { id: { in: uniqueProductIds } },
         include: { units: true },
       });
+      for (const p of foundProducts) {
+        productsById.set(p.id, p);
+      }
+    }
+
+    for (const line of lines) {
+      const product =
+        productsById.get(line.productId) ??
+        (typeof tx.product.findMany === 'function'
+          ? null
+          : await tx.product.findUnique({
+              where: { id: line.productId },
+              include: { units: true },
+            }));
 
       if (!product) {
         throw new NotFoundException('Selected product not found');
@@ -132,7 +149,8 @@ export class RequestsService {
       }
 
       const unit = product.units.find(
-        (u) => u.id === line.unitId && u.status === 'ACTIVE',
+        (u: { id: string; status: string; conversionToBase: unknown; unitName: string }) =>
+          u.id === line.unitId && u.status === 'ACTIVE',
       );
       if (!unit) {
         throw new NotFoundException(
@@ -1057,15 +1075,10 @@ export class RequestsService {
     } else if (user.role === UserRole.PROJECT_ADMIN) {
       const projectId = user.projectId !== undefined
         ? user.projectId
-        : (await this.prisma.user.findUnique({ where: { id: user.id } }))?.projectId;
+        : (await this.prisma.user.findUnique({ where: { id: user.id }, select: { projectId: true } }))?.projectId;
       if (!projectId) return [];
       where.projectId = projectId;
-      if (filterWarehouseId) {
-        where.OR = [
-          { sourceLocation: { warehouseId: filterWarehouseId } },
-          { destinationLocation: { warehouseId: filterWarehouseId } },
-        ];
-      }
+      // Do not allow PROJECT_ADMIN to filter by warehouseId (source warehouse privacy invariant)
     } else if (user.role === UserRole.SUPER_ADMIN) {
       if (filterProjectId) {
         where.projectId = filterProjectId;
@@ -1108,48 +1121,112 @@ export class RequestsService {
       },
     });
 
-    if (user.role === UserRole.SUPER_ADMIN && requests.some((r) => r.status === RequestStatus.PENDING_APPROVAL)) {
-      for (const req of requests) {
-        if (req.status !== RequestStatus.PENDING_APPROVAL || !req.sourceLocationId) continue;
-        const sourceLocName = req.sourceLocation?.warehouse?.name || req.sourceLocation?.project?.name || 'Selected Location';
-        for (const line of req.lines) {
-          const bal = await this.prisma.inventoryBalance.findFirst({
+    if (user.role === UserRole.SUPER_ADMIN) {
+      const pendingWithSource = requests.filter(
+        (r) => r.status === RequestStatus.PENDING_APPROVAL && r.sourceLocationId && r.lines.length > 0,
+      );
+      if (pendingWithSource.length > 0) {
+        const locationIds = Array.from(new Set(pendingWithSource.map((r) => r.sourceLocationId!)));
+        const productIds = Array.from(
+          new Set(pendingWithSource.flatMap((r) => r.lines.map((l) => l.productId))),
+        );
+
+        const sourceBalances = await this.prisma.inventoryBalance.findMany({
+          where: {
+            locationId: { in: locationIds },
+            productId: { in: productIds },
+          },
+          select: {
+            locationId: true,
+            productId: true,
+            usableQty: true,
+            reservedQty: true,
+          },
+        });
+
+        const sourceAvailMap = new Map<string, Prisma.Decimal>();
+        for (const bal of sourceBalances) {
+          const key = `${bal.locationId}::${bal.productId}`;
+          const prev = sourceAvailMap.get(key) || new Prisma.Decimal(0);
+          sourceAvailMap.set(key, prev.add(bal.usableQty.minus(bal.reservedQty)));
+        }
+
+        const shortProductIds = new Set<string>();
+        for (const req of pendingWithSource) {
+          for (const line of req.lines) {
+            const availAtSource =
+              sourceAvailMap.get(`${req.sourceLocationId}::${line.productId}`) ||
+              new Prisma.Decimal(0);
+            if (availAtSource.lessThan(line.quantity)) {
+              shortProductIds.add(line.productId);
+            }
+          }
+        }
+
+        const warehouseAvailByProduct = new Map<string, Array<{ locationId: string; whName: string; avail: Prisma.Decimal }>>();
+        if (shortProductIds.size > 0) {
+          const otherBals = await this.prisma.inventoryBalance.findMany({
             where: {
-              locationId: req.sourceLocationId,
-              productId: line.productId,
+              productId: { in: Array.from(shortProductIds) },
+              location: { locationType: LocationType.WAREHOUSE },
+            },
+            select: {
+              productId: true,
+              locationId: true,
+              usableQty: true,
+              reservedQty: true,
+              location: { select: { warehouse: { select: { name: true } } } },
             },
           });
-          const availAtSource = bal ? bal.usableQty.minus(bal.reservedQty) : new Prisma.Decimal(0);
-          if (availAtSource.lessThan(line.quantity)) {
-            const otherBals = await this.prisma.inventoryBalance.findMany({
-              where: {
-                productId: line.productId,
-                locationId: { not: req.sourceLocationId },
-                location: { locationType: LocationType.WAREHOUSE },
-              },
-              include: { location: { include: { warehouse: { select: { name: true } } } } },
-            });
-            const whMap = new Map<string, Prisma.Decimal>();
-            for (const ob of otherBals) {
-              const whName = ob.location?.warehouse?.name;
-              if (!whName) continue;
-              const avail = ob.usableQty.minus(ob.reservedQty);
-              if (avail.greaterThan(0)) {
-                whMap.set(whName, (whMap.get(whName) || new Prisma.Decimal(0)).add(avail));
+          for (const ob of otherBals) {
+            const whName = ob.location?.warehouse?.name;
+            if (!whName) continue;
+            const avail = ob.usableQty.minus(ob.reservedQty);
+            if (!avail.greaterThan(0)) continue;
+            const list = warehouseAvailByProduct.get(ob.productId) || [];
+            list.push({ locationId: ob.locationId, whName, avail });
+            warehouseAvailByProduct.set(ob.productId, list);
+          }
+        }
+
+        for (const req of pendingWithSource) {
+          const sourceLocName = req.sourceLocation?.warehouse?.name || req.sourceLocation?.project?.name || 'Selected Location';
+          for (const line of req.lines) {
+            const availAtSource =
+              sourceAvailMap.get(`${req.sourceLocationId}::${line.productId}`) ||
+              new Prisma.Decimal(0);
+            if (availAtSource.lessThan(line.quantity)) {
+              const whMap = new Map<string, Prisma.Decimal>();
+              for (const ob of warehouseAvailByProduct.get(line.productId) || []) {
+                if (ob.locationId === req.sourceLocationId) continue;
+                whMap.set(ob.whName, (whMap.get(ob.whName) || new Prisma.Decimal(0)).add(ob.avail));
               }
-            }
-            const unitSuffix = line.unitNameSnapshot ? ` ${line.unitNameSnapshot}` : '';
-            if (whMap.size > 0) {
-              const availList = Array.from(whMap.entries())
-                .map(([wh, q]) => `"${wh}" (${q.toString()}${unitSuffix} available)`)
-                .join(', ');
-              (line as any).stockWarning = `Product "${line.product?.name || 'Selected product'}" is not available at "${sourceLocName}" (${availAtSource}${unitSuffix} available, ${line.quantity}${unitSuffix} requested). Stock is available in: ${availList}.`;
-            } else {
-              (line as any).stockWarning = `Product "${line.product?.name || 'Selected product'}" is not available at "${sourceLocName}" (${availAtSource}${unitSuffix} available, ${line.quantity}${unitSuffix} requested). No usable stock is currently available in other warehouses.`;
+              const unitSuffix = line.unitNameSnapshot ? ` ${line.unitNameSnapshot}` : '';
+              if (whMap.size > 0) {
+                const availList = Array.from(whMap.entries())
+                  .map(([wh, q]) => `"${wh}" (${q.toString()}${unitSuffix} available)`)
+                  .join(', ');
+                (line as any).stockWarning = `Product "${line.product?.name || 'Selected product'}" is not available at "${sourceLocName}" (${availAtSource}${unitSuffix} available, ${line.quantity}${unitSuffix} requested). Stock is available in: ${availList}.`;
+              } else {
+                (line as any).stockWarning = `Product "${line.product?.name || 'Selected product'}" is not available at "${sourceLocName}" (${availAtSource}${unitSuffix} available, ${line.quantity}${unitSuffix} requested). No usable stock is currently available in other warehouses.`;
+              }
             }
           }
         }
       }
+    }
+
+    if (user.role === UserRole.PROJECT_ADMIN) {
+      return requests.map((req) => {
+        if (req.sourceLocation?.locationType === 'WAREHOUSE') {
+          return {
+            ...req,
+            sourceLocationId: null,
+            sourceLocation: null,
+          };
+        }
+        return req;
+      });
     }
 
     return requests;
@@ -1195,33 +1272,59 @@ export class RequestsService {
       throw new NotFoundException(`Stock request ${requestId} not found`);
     }
 
-    if (user.role === UserRole.SUPER_ADMIN && request.status === RequestStatus.PENDING_APPROVAL && request.sourceLocationId) {
+    if (user.role === UserRole.SUPER_ADMIN && request.status === RequestStatus.PENDING_APPROVAL && request.sourceLocationId && request.lines.length > 0) {
       const sourceLocName = request.sourceLocation?.warehouse?.name || request.sourceLocation?.project?.name || 'Selected Location';
-      for (const line of request.lines) {
-        const bal = await this.prisma.inventoryBalance.findFirst({
+      const productIds = Array.from(new Set(request.lines.map((l) => l.productId)));
+      const sourceBalances = await this.prisma.inventoryBalance.findMany({
+        where: {
+          locationId: request.sourceLocationId,
+          productId: { in: productIds },
+        },
+        select: { productId: true, usableQty: true, reservedQty: true },
+      });
+      const sourceAvailMap = new Map<string, Prisma.Decimal>();
+      for (const bal of sourceBalances) {
+        const prev = sourceAvailMap.get(bal.productId) || new Prisma.Decimal(0);
+        sourceAvailMap.set(bal.productId, prev.add(bal.usableQty.minus(bal.reservedQty)));
+      }
+      const shortProductIds = Array.from(
+        new Set(
+          request.lines
+            .filter((line) => (sourceAvailMap.get(line.productId) || new Prisma.Decimal(0)).lessThan(line.quantity))
+            .map((line) => line.productId),
+        ),
+      );
+      const otherByProduct = new Map<string, Array<{ whName: string; avail: Prisma.Decimal }>>();
+      if (shortProductIds.length > 0) {
+        const otherBals = await this.prisma.inventoryBalance.findMany({
           where: {
-            locationId: request.sourceLocationId,
-            productId: line.productId,
+            productId: { in: shortProductIds },
+            locationId: { not: request.sourceLocationId },
+            location: { locationType: LocationType.WAREHOUSE },
+          },
+          select: {
+            productId: true,
+            usableQty: true,
+            reservedQty: true,
+            location: { select: { warehouse: { select: { name: true } } } },
           },
         });
-        const availAtSource = bal ? bal.usableQty.minus(bal.reservedQty) : new Prisma.Decimal(0);
+        for (const ob of otherBals) {
+          const whName = ob.location?.warehouse?.name;
+          if (!whName) continue;
+          const avail = ob.usableQty.minus(ob.reservedQty);
+          if (!avail.greaterThan(0)) continue;
+          const list = otherByProduct.get(ob.productId) || [];
+          list.push({ whName, avail });
+          otherByProduct.set(ob.productId, list);
+        }
+      }
+      for (const line of request.lines) {
+        const availAtSource = sourceAvailMap.get(line.productId) || new Prisma.Decimal(0);
         if (availAtSource.lessThan(line.quantity)) {
-          const otherBals = await this.prisma.inventoryBalance.findMany({
-            where: {
-              productId: line.productId,
-              locationId: { not: request.sourceLocationId },
-              location: { locationType: LocationType.WAREHOUSE },
-            },
-            include: { location: { include: { warehouse: { select: { name: true } } } } },
-          });
           const whMap = new Map<string, Prisma.Decimal>();
-          for (const ob of otherBals) {
-            const whName = ob.location?.warehouse?.name;
-            if (!whName) continue;
-            const avail = ob.usableQty.minus(ob.reservedQty);
-            if (avail.greaterThan(0)) {
-              whMap.set(whName, (whMap.get(whName) || new Prisma.Decimal(0)).add(avail));
-            }
+          for (const ob of otherByProduct.get(line.productId) || []) {
+            whMap.set(ob.whName, (whMap.get(ob.whName) || new Prisma.Decimal(0)).add(ob.avail));
           }
           const unitSuffix = line.unitNameSnapshot ? ` ${line.unitNameSnapshot}` : '';
           if (whMap.size > 0) {
@@ -1274,9 +1377,16 @@ export class RequestsService {
     } else if (user.role === UserRole.PROJECT_ADMIN) {
       const projectId = user.projectId !== undefined
         ? user.projectId
-        : (await this.prisma.user.findUnique({ where: { id: user.id } }))?.projectId;
-      if (request.projectId && request.projectId !== projectId) {
+        : (await this.prisma.user.findUnique({ where: { id: user.id }, select: { projectId: true } }))?.projectId;
+      if (!projectId || !request.projectId || request.projectId !== projectId) {
         throw new ForbiddenException('Access denied to requests from another project');
+      }
+      if (request.sourceLocation?.locationType === 'WAREHOUSE') {
+        return {
+          ...request,
+          sourceLocationId: null,
+          sourceLocation: null,
+        };
       }
     }
 

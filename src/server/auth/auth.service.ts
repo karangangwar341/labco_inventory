@@ -19,7 +19,7 @@ import * as crypto from 'crypto';
 export class AuthService {
   // Reuse concurrent validation work, but never cache a successful result across requests:
   // revocation and account disablement must take effect on the next authenticated request.
-  private inFlightSessionValidations = new Map<string, Promise<User | null>>();
+  private inFlightSessionValidations = new Map<string, Promise<Omit<User, 'passwordHash' | 'idImageUrl'> | null>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -363,7 +363,7 @@ export class AuthService {
     userId: string,
     sessionId: string,
     clientContext?: { deviceId?: string; userAgent?: string; ipAddress?: string },
-  ): Promise<User | null> {
+  ): Promise<Omit<User, 'passwordHash' | 'idImageUrl'> | null> {
     // In-flight promise sharing avoids duplicate DB reads for parallel requests while
     // preserving immediate cross-instance revocation checks on every new request.
     const cacheKey = `${sessionId}:${clientContext?.deviceId || ''}:${clientContext?.userAgent || ''}`;
@@ -385,13 +385,33 @@ export class AuthService {
     userId: string,
     sessionId: string,
     clientContext?: { deviceId?: string; userAgent?: string; ipAddress?: string },
-  ): Promise<User | null> {
+  ): Promise<Omit<User, 'passwordHash' | 'idImageUrl'> | null> {
     const now = Date.now();
     // Database errors intentionally propagate. Falling back to an old positive
     // session result would let revoked or disabled accounts continue using the API.
     const session = await this.prisma.session.findUnique({
       where: { id: sessionId },
-      include: { user: true },
+      include: {
+        user: {
+          select: {
+            id: true,
+            username: true,
+            role: true,
+            status: true,
+            warehouseId: true,
+            projectId: true,
+            failedLoginAttempts: true,
+            lockoutUntil: true,
+            lockoutCount: true,
+            disabledAt: true,
+            fullName: true,
+            phoneNumber: true,
+            address: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
     });
 
     if (!session || session.userId !== userId || session.isRevoked) {

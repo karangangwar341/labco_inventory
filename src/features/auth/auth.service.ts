@@ -1,6 +1,6 @@
 import { apiClient } from '../../lib/api/client';
 import { endpoints } from '../../lib/api/endpoints';
-import { setSessionToken, clearSessionToken } from '../../lib/auth/session';
+import { clearSessionToken } from '../../lib/auth/session';
 import { AuthResponseDto, AppBootstrap, CurrentUserProfile } from '../../types/api';
 import { LoginCredentials } from './auth.types';
 
@@ -12,9 +12,8 @@ export const authService = {
       { skipAuth: true },
     );
 
-    if (res.accessToken) {
-      setSessionToken(res.accessToken);
-    }
+    // Server sets the HttpOnly session_token cookie; never mirror JWT in localStorage.
+    clearSessionToken();
     return res;
   },
 

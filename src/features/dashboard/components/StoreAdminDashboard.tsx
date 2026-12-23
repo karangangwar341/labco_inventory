@@ -70,86 +70,74 @@ export function StoreAdminDashboard() {
     <div className="space-y-6">
       <PageHeader
         title="Warehouse Overview"
-        actions={
-          <div className="flex flex-wrap gap-2.5">
-            <Link href="/requests/new?type=STOCK_IN">
-              <Button variant="secondary">
-                <span className="flex items-center gap-1.5">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                  </svg>
-                  <span>Stock in</span>
-                </span>
-              </Button>
-            </Link>
-            <Link href="/requests/new?type=STOCK_OUT">
-              <Button variant="primary">
-                <span className="flex items-center gap-1.5">
-                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
-                  </svg>
-                  <span>Stock out</span>
-                </span>
-              </Button>
-            </Link>
-          </div>
-        }
+        description="Choose a quick action below to manage stock and dispatches."
       />
 
-      {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-4">
-        {/* 1. Warehouse Stock on Shelves */}
-        <Link href="/inventory" className="saas-card-interactive block p-2.5 sm:p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
-          <div className="flex items-center justify-between text-slate-500 text-[10px] sm:text-xs font-medium">
-            <span className="truncate">Warehouse Stock</span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+      {/* Primary Action Hierarchy */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <Link
+          href="/requests/new?type=STOCK_OUT"
+          className="group flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20 hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 10l7-7m0 0l7 7m-7-7v18" />
               </svg>
             </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight truncate">Stock Out</div>
+              <div className="text-xs text-blue-100 mt-0.5 truncate">Dispatch to project</div>
+            </div>
           </div>
-          <div className="mt-1 sm:mt-3 flex items-baseline gap-1.5 sm:gap-2">
-            <span className="text-xs sm:text-sm font-semibold text-blue-600 truncate">Check Shelves →</span>
-          </div>
-          <p className="hidden sm:block mt-1 text-[11px] text-slate-400">View good, reserved, and damaged units</p>
+          <svg className="w-4 h-4 text-blue-200 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
         </Link>
 
-        {/* 2. Outbound Dispatches to Projects */}
-        <Link href="/shipments?status=ACTIVE" className="saas-card-interactive block p-2.5 sm:p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
-          <div className="flex items-center justify-between text-slate-500 text-[10px] sm:text-xs font-medium">
-            <span className="truncate">Dispatches</span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
-              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-              </svg>
-            </div>
+        <Link
+          href="/requests/new?type=STOCK_IN"
+          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            </svg>
           </div>
-          <div className="mt-1 sm:mt-3 flex items-baseline gap-1.5 sm:gap-2">
-            <span className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight font-mono">{activeDispatches.length}</span>
-            <span className="text-[10px] sm:text-xs text-slate-500 truncate">in transit</span>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Stock In</div>
+            <div className="text-xs text-slate-500 mt-0.5 truncate">Receive raw materials</div>
           </div>
-          <p className="hidden sm:block mt-1 text-[11px] text-slate-400">
-            <span className="font-medium text-blue-600">Track Dispatched Orders →</span>
-          </p>
         </Link>
 
-        {/* 3. My Stock Requests Awaiting Approval */}
-        <Link href="/requests?status=PENDING_APPROVAL" className="saas-card-interactive block p-2.5 sm:p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 col-span-2 sm:col-span-1">
-          <div className="flex items-center justify-between text-slate-500 text-[10px] sm:text-xs font-medium">
-            <span className="truncate">Pending Approvals</span>
-            <div className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
-              <svg className="w-3.5 h-3.5 sm:w-4 sm:h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-              </svg>
-            </div>
+        <Link
+          href="/inventory"
+          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+            </svg>
           </div>
-          <div className="mt-1 sm:mt-3 flex items-baseline gap-1.5 sm:gap-2">
-            <span className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight font-mono">{pendingRequests.length}</span>
-            <span className="text-[10px] sm:text-xs text-slate-500 truncate">waiting</span>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Check Inventory</div>
+            <div className="text-xs text-slate-500 mt-0.5 truncate">Available on shelves</div>
           </div>
-          <p className="hidden sm:block mt-1 text-[11px] text-slate-400">
-            <span className="font-medium text-amber-700">View Pending Requests →</span>
-          </p>
+        </Link>
+
+        <Link
+          href="/shipments"
+          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Deliveries</div>
+            <div className="text-xs text-slate-500 mt-0.5 truncate">Track outgoing orders</div>
+          </div>
         </Link>
       </div>
 

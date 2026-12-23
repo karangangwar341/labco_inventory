@@ -280,7 +280,9 @@ export function ShipmentsList() {
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const tracking = (s.shipmentNumber || 'shp-' + s.id).toLowerCase();
-        const origin = (s.sourceWarehouseName || s.sourceDescription || '').toLowerCase();
+        const origin = canSeeSource
+          ? (s.sourceWarehouseName || s.sourceDescription || '').toLowerCase()
+          : (s.sourceDescription || '').toLowerCase();
         const dest = (
           s.destinationName ||
           s.destinationLocation?.project?.name ||
@@ -756,15 +758,17 @@ export function ShipmentsList() {
                       <label className="text-[11px] text-[#5b6678]">Confirmed Received Qty:</label>
                       <input
                         type="number"
+                        step="any"
                         min="0"
                         max={dispatched}
                         value={receiptInputs[line.id] ?? dispatched}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const parsed = Number.parseFloat(e.target.value);
                           setReceiptInputs({
                             ...receiptInputs,
-                            [line.id]: parseInt(e.target.value) || 0,
-                          })
-                        }
+                            [line.id]: Number.isFinite(parsed) ? parsed : 0,
+                          });
+                        }}
                         className="w-24 px-2 py-1 bg-white border border-[#dbe3ee] rounded text-xs text-[#172033] focus:outline-none focus:border-[#2563eb]"
                       />
                     </div>
@@ -781,7 +785,12 @@ export function ShipmentsList() {
               >
                 Cancel
               </Button>
-              <Button variant="primary" type="submit">
+              <Button
+                variant="primary"
+                type="submit"
+                disabled={confirmReceiptMutation.isPending}
+                isLoading={confirmReceiptMutation.isPending}
+              >
                 Confirm Receipt &amp; Post to Ledger
               </Button>
             </div>

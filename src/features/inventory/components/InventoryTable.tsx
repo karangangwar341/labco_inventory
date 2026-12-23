@@ -8,6 +8,7 @@ import { useAuth } from '../../auth/auth.store';
 import { inventoryService } from '../inventory.service';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/Button';
+import { Select } from '../../../components/ui/Select';
 import {
   Table,
   TableHeader,
@@ -57,7 +58,9 @@ export function InventoryTable() {
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [selectedSubCategory, setSelectedSubCategory] = useState('ALL');
   const [selectedBrand, setSelectedBrand] = useState('ALL');
-  const [showLowStockOnly, setShowLowStockOnly] = useState(false);
+  const [showLowStockOnly, setShowLowStockOnly] = useState(
+    () => searchParams.get('filter') === 'LOW_STOCK',
+  );
   const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   const activeFilterCount = useMemo(() => {
@@ -415,11 +418,11 @@ export function InventoryTable() {
         <div className={`${showMobileFilters ? 'grid' : 'hidden'} sm:grid gap-2 sm:gap-2.5 grid-cols-2 lg:grid-cols-4`}>
           {/* Warehouse Filter (Only warehouses, no projects) */}
           <div>
-            <select
+            <Select
+              size="sm"
               aria-label="Filter by warehouse"
               value={selectedWarehouse}
               onChange={(e) => setSelectedWarehouse(e.target.value)}
-              className="w-full min-h-8 sm:min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
             >
               <option value="ALL">All Warehouses ({warehouseLocations.length})</option>
               {warehouseLocations.map((loc) => (
@@ -427,16 +430,16 @@ export function InventoryTable() {
                   {loc.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {/* Category Filter */}
           <div>
-            <select
+            <Select
+              size="sm"
               aria-label="Filter by category"
               value={selectedCategory}
               onChange={(e) => handleCategoryChange(e.target.value)}
-              className="w-full min-h-8 sm:min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
             >
               <option value="ALL">All Categories ({availableCategories.length})</option>
               {availableCategories.map((cat) => (
@@ -444,17 +447,17 @@ export function InventoryTable() {
                   {cat}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {/* Sub-category Filter */}
           <div>
-            <select
+            <Select
+              size="sm"
               aria-label="Filter by sub-category"
               value={selectedSubCategory}
               onChange={(e) => setSelectedSubCategory(e.target.value)}
               disabled={availableSubCategories.length === 0}
-              className="w-full min-h-8 sm:min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 disabled:bg-slate-50 disabled:text-slate-400"
             >
               <option value="ALL">
                 {availableSubCategories.length === 0
@@ -466,16 +469,16 @@ export function InventoryTable() {
                   {sub}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
 
           {/* Brand Filter */}
           <div>
-            <select
+            <Select
+              size="sm"
               aria-label="Filter by brand"
               value={selectedBrand}
               onChange={(e) => setSelectedBrand(e.target.value)}
-              className="w-full min-h-8 sm:min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
             >
               <option value="ALL">All Brands ({availableBrands.length})</option>
               {availableBrands.map((brand) => (
@@ -483,7 +486,7 @@ export function InventoryTable() {
                   {brand}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
 

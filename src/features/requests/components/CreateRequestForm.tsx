@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -26,6 +26,7 @@ import { authService } from '@/features/auth/auth.service';
 import type { CategoryDto } from '@/types/api';
 import { FilterableProductSelect } from '@/components/ui/FilterableProductSelect';
 import { BillScannerModal, type ScannedAutoFillLine } from './BillScannerModal';
+import { focusGridCell, handleGridKeyDown } from '@/lib/utils/grid-keyboard';
 
 type Direction = 'STOCK_IN' | 'STOCK_OUT';
 type RequestLineDraft = {
@@ -58,6 +59,7 @@ export function CreateRequestForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuth();
+  const fastGridBodyRef = useRef<HTMLTableSectionElement>(null);
   const userId = user?.id;
   const projectId = user?.projectId;
   const [direction, setDirection] = useState<Direction>(() => {
@@ -745,14 +747,16 @@ export function CreateRequestForm() {
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="md"
                 onClick={() => setShowBillScanner(true)}
               >
                 Upload Bill (Auto-Fill)
               </Button>
             )}
-            <Link href="/requests" className="text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors">
-              ← Back to My Requests
+            <Link href="/requests">
+              <Button type="button" variant="ghost" size="md">
+                ← Back to Requests
+              </Button>
             </Link>
           </div>
         }
@@ -884,12 +888,14 @@ export function CreateRequestForm() {
                       Choose &ldquo;Multiple Stores&rdquo; if items come from or go to more than one warehouse. Each store gets its own approval request.
                     </div>
                   </div>
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs shrink-0">
+                  <div className="inline-flex rounded-xl bg-slate-200/70 p-1 text-xs shrink-0">
                     <button
                       type="button"
                       onClick={() => setMultiWarehouseMode(false)}
-                      className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                        !multiWarehouseMode ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        !multiWarehouseMode
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       One Store
@@ -908,8 +914,10 @@ export function CreateRequestForm() {
                           })),
                         );
                       }}
-                      className={`px-3 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                        multiWarehouseMode ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-900'
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                        multiWarehouseMode
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
                       Multiple Stores ({warehouseLocations.length})
@@ -995,7 +1003,9 @@ export function CreateRequestForm() {
 
               {direction === 'STOCK_OUT' && isSourceProject && (
                 <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-xl flex items-start gap-2.5 text-xs text-amber-900">
-                  <span className="text-base leading-none">🏢</span>
+                  <svg className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
                   <div className="space-y-0.5">
                     <span className="font-semibold block text-amber-950">Internal Project Facility Stock-Out</span>
                     <span className="text-amber-800 leading-relaxed block">
@@ -1029,37 +1039,38 @@ export function CreateRequestForm() {
             <CardHeader
               action={
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+                  <div className="inline-flex rounded-xl bg-slate-200/70 p-1 text-xs">
                     <button
                       type="button"
                       onClick={() => setViewMode('GRID')}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'GRID'
-                          ? 'bg-white text-blue-700 shadow-2xs'
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'GRID'
+                          ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
-
                       <span>Fast Grid</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setViewMode('CARDS')}
-                      className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'CARDS'
-                          ? 'bg-white text-blue-700 shadow-2xs'
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${viewMode === 'CARDS'
+                          ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                         }`}
                     >
-
                       <span>Cards</span>
                     </button>
                   </div>
-                  <span className="text-xs font-mono text-slate-600 font-semibold bg-slate-100 px-2 py-1 rounded-md border border-slate-200/80">
+                  <span className="text-xs font-mono text-slate-600 font-semibold bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200/80">
                     {lines.length} Line{lines.length !== 1 ? 's' : ''}
                   </span>
                 </div>
               }
             >
-              <CardTitle>Requested Products &amp; Quantities</CardTitle>
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center shrink-0">2</span>
+                <CardTitle>Step 2: Requested Products &amp; Quantities</CardTitle>
+              </div>
               <CardDescription>
                 {viewMode === 'GRID'
                   ? 'High-speed spreadsheet grid with live stock availability and instant keyboard navigation.'
@@ -1076,17 +1087,15 @@ export function CreateRequestForm() {
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="md"
                         onClick={() => setLines((curr) => [...curr, createRowWithDefaultCategory()])}
-                        className="text-xs px-2.5 py-1 gap-1"
                       >
-                        <span>+</span>
-                        <span>Add Row</span>
+                        + Add Row
                       </Button>
                       <Button
                         type="button"
                         variant="secondary"
-                        size="sm"
+                        size="md"
                         onClick={() => setLines((curr) => [
                           ...curr,
                           createRowWithDefaultCategory(),
@@ -1095,10 +1104,8 @@ export function CreateRequestForm() {
                           createRowWithDefaultCategory(),
                           createRowWithDefaultCategory(),
                         ])}
-                        className="text-xs px-2.5 py-1 gap-1"
                       >
-                        <span>+5</span>
-                        <span>Add 5 Rows</span>
+                        + Add 5 Rows
                       </Button>
                       {lines.some((l) => !l.productId && !l.quantity) && lines.length > 1 && (
                         <button
@@ -1116,10 +1123,11 @@ export function CreateRequestForm() {
                       {/* Optional Grid-wide Default Category */}
                       <div className="flex items-center gap-1.5 pl-1 sm:border-l sm:border-slate-200 sm:pl-2">
                         <span className="text-[11px] text-slate-500 font-medium hidden md:inline">Default Category:</span>
-                        <select
+                        <Select
+                          size="xs"
+                          wrapperClassName="w-44"
                           value={gridDefaultCategory}
                           onChange={(e) => setGridDefaultCategory(e.target.value)}
-                          className="px-2 py-1 bg-white border border-slate-200 rounded-md text-[11px] text-slate-800 focus:outline-none focus:border-blue-600 cursor-pointer"
                         >
                           <option value="">All Categories</option>
                           {topLevelCategories.map((root) => {
@@ -1134,7 +1142,7 @@ export function CreateRequestForm() {
                               </optgroup>
                             );
                           })}
-                        </select>
+                        </Select>
                         {gridDefaultCategory && (
                           <button
                             type="button"
@@ -1160,6 +1168,10 @@ export function CreateRequestForm() {
                       </div>
                     </div>
                     <div className="flex items-center justify-between sm:justify-end gap-3 text-[11px] text-slate-600 font-medium pt-1.5 sm:pt-0 border-t sm:border-t-0 border-slate-200/70">
+                      <span className="hidden lg:inline text-[10px] text-slate-400">
+                        Arrow keys move · Enter adds row
+                      </span>
+                      <span className="hidden lg:inline text-slate-300">|</span>
                       <span>Products: <strong className="text-slate-900 font-mono">{distinctProductsCount}</strong></span>
                       <span className="text-slate-300">|</span>
                       <span>Total Units: <strong className="text-slate-900 font-mono">{totalRequestedUnits.toLocaleString()}</strong></span>
@@ -1168,8 +1180,8 @@ export function CreateRequestForm() {
 
                   {/* Mobile Horizontal Swipe Notice */}
                   <div className="flex sm:hidden items-center justify-between px-3 py-1.5 bg-blue-50/90 rounded-lg border border-blue-200/80 text-[11px] text-blue-800">
-                    <span className="font-medium">👉 Swipe table sideways to see all 8 columns</span>
-                    <span className="font-mono text-[10px] text-blue-600 font-semibold bg-white px-1.5 py-0.2 rounded border border-blue-200">Scrollable</span>
+                    <span className="font-medium">Swipe table sideways to see all columns</span>
+                    <span className="font-mono text-[10px] text-blue-600 font-semibold bg-white px-1.5 py-0.5 rounded border border-blue-200">Scrollable</span>
                   </div>
 
                   {/* Fast Spreadsheet Table */}
@@ -1190,7 +1202,38 @@ export function CreateRequestForm() {
                           <th className="py-2.5 px-1.5 w-9 text-center whitespace-nowrap"></th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody
+                        ref={fastGridBodyRef}
+                        className="divide-y divide-slate-100"
+                        onKeyDownCapture={(e) => {
+                          const cell = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-grid-row][data-grid-col]');
+                          if (!cell) return;
+                          const row = Number(cell.dataset.gridRow);
+                          const col = Number(cell.dataset.gridCol);
+                          const totalCols = (multiWarehouseMode ? 1 : 0) + (direction === 'STOCK_OUT' ? 5 : 4);
+                          handleGridKeyDown(e, {
+                            container: fastGridBodyRef.current,
+                            row,
+                            col,
+                            rowCount: lines.length,
+                            colCount: totalCols,
+                            onEnter: (currentRow, currentCol) => {
+                              if (currentRow === lines.length - 1) {
+                                setLines((curr) => [...curr, createRowWithDefaultCategory()]);
+                                const nextRow = currentRow + 1;
+                                const targetCol = multiWarehouseMode ? 1 : 0;
+                                requestAnimationFrame(() => {
+                                  requestAnimationFrame(() => {
+                                    focusGridCell(fastGridBodyRef.current, nextRow, targetCol);
+                                  });
+                                });
+                              } else {
+                                focusGridCell(fastGridBodyRef.current, currentRow + 1, currentCol);
+                              }
+                            },
+                          });
+                        }}
+                      >
                         {lines.map((line, index) => {
                           const product = selectedProductForLine(line);
                           const activeUnits = product?.units?.filter((unit) => unit.status !== 'SUPERSEDED') || [];
@@ -1221,12 +1264,13 @@ export function CreateRequestForm() {
                                 {index + 1}
                               </td>
                               {multiWarehouseMode && (
-                                <td className="py-2 px-2 w-40">
-                                  <select
+                                <td className="py-2 px-2 w-40" data-grid-row={index} data-grid-col={0}>
+                                  <Select
+                                    size="sm"
                                     value={rowLocId}
                                     onChange={(e) => updateLine(index, { locationId: e.target.value })}
                                     required
-                                    className="w-full min-w-0 truncate px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                    className="font-medium"
                                   >
                                     <option value="">Choose warehouse…</option>
                                     {activeMultiWarehouses.map((wh) => {
@@ -1241,11 +1285,12 @@ export function CreateRequestForm() {
                                         </option>
                                       );
                                     })}
-                                  </select>
+                                  </Select>
                                 </td>
                               )}
-                              <td className="py-2 px-2 w-36">
-                                <select
+                              <td className="py-2 px-2 w-36" data-grid-row={index} data-grid-col={multiWarehouseMode ? 1 : 0}>
+                                <Select
+                                  size="sm"
                                   value={line.subcategoryId || line.categoryId || ''}
                                   onChange={(e) => {
                                     const catId = e.target.value;
@@ -1268,7 +1313,7 @@ export function CreateRequestForm() {
                                       });
                                     }
                                   }}
-                                  className="w-full min-w-0 truncate px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  className="font-medium"
                                 >
                                   <option value="">All Categories</option>
                                   {topLevelCategories.map((root) => {
@@ -1285,15 +1330,15 @@ export function CreateRequestForm() {
                                         <option value={root.id}>{root.name} (All)</option>
                                         {subs.map((sub) => (
                                           <option key={sub.id} value={sub.id}>
-                                            &nbsp;&nbsp;↳ {sub.name}
+                                            ↳ {sub.name}
                                           </option>
                                         ))}
                                       </optgroup>
                                     );
                                   })}
-                                </select>
+                                </Select>
                               </td>
-                              <td className="py-2 px-2 min-w-0">
+                              <td className="py-2 px-2 min-w-0" data-grid-row={index} data-grid-col={multiWarehouseMode ? 2 : 1}>
                                 <FilterableProductSelect
                                   value={line.productId}
                                   onChange={(nextProductId) => handleProductChange(index, nextProductId)}
@@ -1342,15 +1387,15 @@ export function CreateRequestForm() {
                                   <span className="text-slate-300 font-mono text-[11px]">-</span>
                                 )}
                               </td>
-                              <td className="py-2 px-3 w-32 whitespace-nowrap">
+                              <td className="py-2 px-3 w-32 whitespace-nowrap" data-grid-row={index} data-grid-col={multiWarehouseMode ? 3 : 2}>
                                 {direction === 'STOCK_OUT' ? (
-                                  <select value={line.condition} onChange={(e) => updateLine(index, { condition: e.target.value as RequestLineDraft['condition'] })} className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs">
+                                  <Select size="sm" searchable={false} menuMinWidth={110} value={line.condition} onChange={(e) => updateLine(index, { condition: e.target.value as RequestLineDraft['condition'] })}>
                                     <option value="USABLE">Usable</option>
                                     <option value="DAMAGED">Damaged</option>
-                                  </select>
+                                  </Select>
                                 ) : <span className="text-xs text-slate-400">Usable</span>}
                               </td>
-                              <td className="py-2 px-2 w-24 whitespace-nowrap">
+                              <td className="py-2 px-2 w-24 whitespace-nowrap" data-grid-row={index} data-grid-col={(multiWarehouseMode ? 3 : 2) + (direction === 'STOCK_OUT' ? 1 : 0)}>
                                 <input
                                   type="number"
                                   inputMode="decimal"
@@ -1371,13 +1416,14 @@ export function CreateRequestForm() {
                                   className="w-full min-w-0 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-900 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs text-right"
                                 />
                               </td>
-                              <td className="py-2 px-2 w-28 whitespace-nowrap">
-                                <select
+                              <td className="py-2 px-2 w-28 whitespace-nowrap" data-grid-row={index} data-grid-col={(multiWarehouseMode ? 4 : 3) + (direction === 'STOCK_OUT' ? 1 : 0)}>
+                                <Select
+                                  size="sm"
                                   value={line.unitId}
                                   onChange={(e) => updateLine(index, { unitId: e.target.value })}
                                   disabled={!activeUnits.length}
                                   required
-                                  className="w-full min-w-0 truncate px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 shadow-2xs"
+                                  className="font-medium"
                                 >
                                   <option value="">Unit...</option>
                                   {activeUnits.map((u) => (
@@ -1385,7 +1431,7 @@ export function CreateRequestForm() {
                                       {u.unitName} {u.isBaseUnit ? '(Base)' : ''}
                                     </option>
                                   ))}
-                                </select>
+                                </Select>
                               </td>
                               <td className="py-2 px-2 text-center whitespace-nowrap">
                                 {lines.length > 1 && (
@@ -1409,10 +1455,13 @@ export function CreateRequestForm() {
                   <button
                     type="button"
                     onClick={() => setLines((curr) => [...curr, createRowWithDefaultCategory()])}
-                    className="w-full py-2 border border-dashed border-slate-300 rounded-xl text-xs text-blue-600 hover:bg-blue-50/50 hover:border-blue-400 font-medium flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full py-3 border border-dashed border-slate-300 rounded-xl text-[13px] text-blue-600 hover:bg-blue-50/60 hover:border-blue-400 font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <span>+</span>
-                    <span>Add Another Line (or press Enter in Quantity cell)</span>
+                    <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                    <span>Add Another Product Line</span>
+                    <span className="hidden sm:inline text-xs font-normal text-slate-400">(or press Enter in Quantity)</span>
                   </button>
                 </div>
               ) : (
@@ -1588,14 +1637,14 @@ export function CreateRequestForm() {
                   <Button
                     type="button"
                     variant="secondary"
-                    size="sm"
+                    size="md"
                     onClick={() => setLines((current) => [...current, createRowWithDefaultCategory()])}
-                    className="w-full py-2.5 border-dashed"
+                    className="w-full py-3 border-dashed text-blue-600 hover:bg-blue-50/60 hover:border-blue-400"
                   >
-                    <svg className="w-4 h-4 mr-1.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                     </svg>
-                    + Add Another Product Line
+                    <span>Add Another Product Line</span>
                   </Button>
                 </div>
               )}
@@ -1631,9 +1680,11 @@ export function CreateRequestForm() {
 
 
           {/* Bottom Actions */}
-          <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 pt-2">
-            <Link href="/requests" className="text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors">
-              ← Cancel and return to list
+          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 p-4 bg-white border border-slate-200/90 rounded-xl shadow-xs">
+            <Link href="/requests" className="w-full sm:w-auto">
+              <Button type="button" variant="ghost" size="lg" className="w-full sm:w-auto">
+                ← Cancel
+              </Button>
             </Link>
 
             <Button
@@ -1642,7 +1693,7 @@ export function CreateRequestForm() {
               size="lg"
               isLoading={isSubmitting}
               disabled={isSubmitting || products.length === 0 || availableLocations.length === 0}
-              className="w-full sm:w-auto px-6 py-2.5 font-bold shadow-sm"
+              className="w-full sm:w-auto min-h-[48px] px-7 text-sm font-semibold shadow-sm shadow-blue-600/20"
             >
               {editingDraftId
                 ? 'Save Changes & Send for Approval'

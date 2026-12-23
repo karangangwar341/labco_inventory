@@ -182,8 +182,6 @@ export class ProductsService {
       throw new ForbiddenException('Choose a category available in your catalog');
     }
 
-    await this.assertUniqueProductName(dto.name);
-
     // Compute deterministic duplicate key (D-003)
     await this.assertUniqueProductName(dto.name);
 
@@ -944,6 +942,19 @@ export class ProductsService {
       });
     }
 
+    // Prune expired entries and cap cache size to prevent unbounded memory growth
+    const maxEntries = 200;
+    if (this.productsCache.size >= maxEntries) {
+      for (const [k, entry] of this.productsCache) {
+        if (entry.expiresAt <= now) {
+          this.productsCache.delete(k);
+        }
+      }
+      if (this.productsCache.size >= maxEntries) {
+        const oldestKey = this.productsCache.keys().next().value;
+        if (oldestKey !== undefined) this.productsCache.delete(oldestKey);
+      }
+    }
     this.productsCache.set(cacheKey, { data: results, expiresAt: now + 30_000 });
     return results;
   }
@@ -986,28 +997,19 @@ export class ProductsService {
         { ownerScope: CatalogScope.PROJECT, projectId },
       ],
     };
-    const [rawMaterials, manufacturedProducts] = await Promise.all([
-      location
-        ? this.prisma.product.findMany({
-            where: {
-              status: ProductStatus.APPROVED,
-              ...catalogScope,
-            },
-            include: { category: true, attributes: true, units: true },
-            orderBy: { name: 'asc' },
-          })
-        : [],
-      this.prisma.product.findMany({
-        where: {
-          status: ProductStatus.APPROVED,
-          ...catalogScope,
-        },
-        include: { category: true, attributes: true, units: true },
-        orderBy: { name: 'asc' },
-      }),
-    ]);
+    const allApprovedProducts = await this.prisma.product.findMany({
+      where: {
+        status: ProductStatus.APPROVED,
+        ...catalogScope,
+      },
+      include: { category: true, attributes: true, units: true },
+      orderBy: { name: 'asc' },
+    });
 
-    return { rawMaterials, manufacturedProducts };
+    return {
+      rawMaterials: location ? allApprovedProducts : [],
+      manufacturedProducts: allApprovedProducts,
+    };
   }
 
   async findById(id: string, user: AuthenticatedUser) {

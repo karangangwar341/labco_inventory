@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Select } from '@/components/ui/Select';
 import { FilterableProductSelect } from '@/components/ui/FilterableProductSelect';
 import { CatalogProduct } from '@/features/catalog/catalog.types';
 import type { StockLocationDto } from '@/types/api';
@@ -559,10 +560,11 @@ export function BillScannerModal({
             </div>
 
             {!useMulti ? (
-              <select
+              <Select
+                size="sm"
+                wrapperClassName="w-full sm:w-auto sm:min-w-[260px]"
                 value={locationId}
                 onChange={(e) => onLocationChange?.(e.target.value)}
-                className="w-full sm:w-auto min-w-[260px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-blue-500 focus:outline-none"
               >
                 <option value="">-- Pick a store --</option>
                 {locations.map((loc) => (
@@ -570,7 +572,7 @@ export function BillScannerModal({
                     {loc.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
                 {warehouseLocations.map((wh) => {
@@ -670,10 +672,11 @@ export function BillScannerModal({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {isMultiActive && (
-                <select
+                <Select
+                  size="xs"
+                  wrapperClassName="w-48"
                   value={bulkWarehouseId}
                   onChange={(e) => applyWarehouseToAll(e.target.value)}
-                  className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] text-slate-700"
                 >
                   <option value="">Move all items to store…</option>
                   {activeScanLocations.map((loc) => (
@@ -681,7 +684,7 @@ export function BillScannerModal({
                       {loc.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               )}
               <span className="text-slate-500">
                 {includedRows.length} of {rows.length} item(s) ready
@@ -806,16 +809,17 @@ export function BillScannerModal({
                         </td>
                         {isMultiActive && (
                           <td className="min-w-0 px-2.5 py-2.5 align-top space-y-1">
-                            <select
+                            <Select
+                              size="sm"
                               value={row.locationId}
                               onChange={(e) =>
                                 updateRow(row.rowKey, { locationId: e.target.value })
                               }
-                              className={`w-full truncate rounded-lg border px-2 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none ${
+                              className={
                                 row.included && row.productId && !row.locationId
                                   ? 'border-amber-400 bg-amber-50'
-                                  : 'border-slate-300'
-                              }`}
+                                  : ''
+                              }
                             >
                               <option value="">-- Choose warehouse --</option>
                               {activeScanLocations.map((loc) => {
@@ -831,7 +835,7 @@ export function BillScannerModal({
                                   </option>
                                 );
                               })}
-                            </select>
+                            </Select>
                             {row.stockByLocation.length > 0 && (
                               <div className="flex flex-wrap gap-1">
                                 {row.stockByLocation.map((st) => (
@@ -869,20 +873,20 @@ export function BillScannerModal({
                           />
                         </td>
                         <td className="px-2 py-2.5 align-top">
-                          <select
+                          <Select
+                            size="sm"
                             value={row.unitId}
                             disabled={!selectedProd}
                             onChange={(e) =>
                               updateRow(row.rowKey, { unitId: e.target.value })
                             }
-                            className="w-full truncate rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-100"
                           >
                             {activeUnits.map((u) => (
                               <option key={u.id} value={u.id}>
                                 {u.unitName}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </td>
                         {isMultiActive && (
                           <td className="px-1.5 py-2.5 align-top text-center">
@@ -993,16 +997,17 @@ export function BillScannerModal({
 
                     {isMultiActive && (
                       <div className="space-y-1">
-                        <select
+                        <Select
+                          size="sm"
                           value={row.locationId}
                           onChange={(e) =>
                             updateRow(row.rowKey, { locationId: e.target.value })
                           }
-                          className={`w-full rounded-lg border px-2.5 py-1.5 text-xs bg-white ${
+                          className={
                             row.included && row.productId && !row.locationId
                               ? 'border-amber-400 bg-amber-50'
-                              : 'border-slate-300'
-                          }`}
+                              : ''
+                          }
                         >
                           <option value="">-- Choose warehouse --</option>
                           {activeScanLocations.map((loc) => {
@@ -1016,7 +1021,7 @@ export function BillScannerModal({
                               </option>
                             );
                           })}
-                        </select>
+                        </Select>
                         {row.stockByLocation.length > 0 && (
                           <div className="flex flex-wrap gap-1">
                             {row.stockByLocation.map((st) => (
@@ -1053,20 +1058,20 @@ export function BillScannerModal({
                         }
                         className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono text-right"
                       />
-                      <select
+                      <Select
+                        size="sm"
                         value={row.unitId}
                         disabled={!selectedProd}
                         onChange={(e) =>
                           updateRow(row.rowKey, { unitId: e.target.value })
                         }
-                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs disabled:bg-slate-100"
                       >
                         {activeUnits.map((u) => (
                           <option key={u.id} value={u.id}>
                             {u.unitName}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </div>
                   </div>
                 );

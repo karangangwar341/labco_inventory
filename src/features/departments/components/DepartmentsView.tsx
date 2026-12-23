@@ -8,6 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { Input } from '../../../components/ui/Input';
+import { Select } from '../../../components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../../components/ui/Table';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -22,6 +23,7 @@ import { useAuth } from '../../auth/auth.store';
 import { catalogService } from '../../catalog/catalog.service';
 import { inventoryService } from '../../inventory/inventory.service';
 import { groupItemsByDay } from '../../../lib/utils/date-grouping';
+import { focusGridCell, handleGridKeyDown } from '../../../lib/utils/grid-keyboard';
 import {
   DateQuickFilterBar,
   DateQuickFilter,
@@ -753,59 +755,15 @@ export function DepartmentsView() {
       <PageHeader
         title={activeTab === 'ISSUES' ? 'Department Issues' : 'Departments Directory'}
         actions={
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            {activeTab === 'ISSUES' && (role === 'PROJECT_ADMIN' || role === 'SUPER_ADMIN') && (
-              <div className="flex flex-wrap flex-1 sm:flex-none items-center gap-2 w-full sm:w-auto">
-                {canUseAiScanner && (
-                  <Button
-                    variant="secondary"
-                    className="flex-1 sm:flex-none text-xs font-semibold"
-                    disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
-                    onClick={() => {
-                      setErrorMsg(null);
-                      setIsIndentScannerOpen(true);
-                    }}
-                  >
-                    Upload Indent Slip (Auto-Fill)
-                  </Button>
-                )}
-                <Button
-                  variant="secondary"
-                  className="flex-1 sm:flex-none text-xs font-semibold"
-                  disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
-                  onClick={() => {
-                    setErrorMsg(null);
-                    setIsNewIndentBarOpen(true);
-                    setNewIndentDeptId(activeDepartments[0]?.id || '');
-                  }}
-                >
-                  + Start New Indent Form
-                </Button>
-                {totalDraftLines > 0 && (
-                  <Button
-                    variant="primary"
-                    className="flex-1 sm:flex-none text-xs font-semibold"
-                    disabled={
-                      issueDraftQuery.data?.status !== 'DRAFT' ||
-                      submitIssueBatchMutation.isPending
-                    }
-                    onClick={() => submitIssueBatchMutation.mutate()}
-                  >
-                    {submitIssueBatchMutation.isPending
-                      ? 'Submitting...'
-                      : `Submit Stock Out (${totalDraftLines} lines)`}
-                  </Button>
-                )}
-              </div>
-            )}
+          activeTab === 'DEPARTMENTS' ? (
             <Button
-              variant={activeTab === 'DEPARTMENTS' ? 'primary' : 'secondary'}
-              className="w-full sm:w-auto text-xs"
+              variant="primary"
+              size="md"
               onClick={() => setIsModalOpen(true)}
             >
               + Add Department
             </Button>
-          </div>
+          ) : undefined
         }
       />
 
@@ -930,21 +888,19 @@ export function DepartmentsView() {
                     {canUseAiScanner && (
                       <Button
                         variant="secondary"
-                        size="sm"
-                        className="text-xs font-semibold"
+                        size="md"
                         disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
                         onClick={() => {
                           setErrorMsg(null);
                           setIsIndentScannerOpen(true);
                         }}
                       >
-                        Upload Indent Slip
+                        Upload Slip
                       </Button>
                     )}
                     <Button
                       variant="secondary"
-                      size="sm"
-                      className="text-xs font-semibold"
+                      size="md"
                       disabled={!activeDepartments.length || issueDraftQuery.data?.status !== 'DRAFT'}
                       onClick={() => {
                         setErrorMsg(null);
@@ -952,39 +908,36 @@ export function DepartmentsView() {
                         setNewIndentDeptId(activeDepartments[0]?.id || '');
                       }}
                     >
-                      + Start New Indent Form
+                      + New Indent
                     </Button>
                     {totalDraftLines > 0 && (
                       <Button
                         variant="primary"
-                        size="sm"
-                        className="text-xs font-semibold"
+                        size="lg"
+                        className="shadow-sm shadow-blue-600/20"
                         disabled={
                           issueDraftQuery.data?.status !== 'DRAFT' ||
                           submitIssueBatchMutation.isPending
                         }
+                        isLoading={submitIssueBatchMutation.isPending}
                         onClick={() => submitIssueBatchMutation.mutate()}
                       >
-                        {submitIssueBatchMutation.isPending ? 'Submitting...' : `Submit Stock Out (${totalDraftLines} lines)`}
+                        {submitIssueBatchMutation.isPending
+                          ? 'Submitting...'
+                          : `Submit (${totalDraftLines} ${totalDraftLines === 1 ? 'item' : 'items'})`}
                       </Button>
                     )}
                   </div>
                 }
               >
-                <div className="flex items-center gap-2">
-                  <CardTitle>Today&apos;s Department Issue Draft</CardTitle>
-                  <Badge variant={issueDraftQuery.data?.status === 'DRAFT' ? 'neutral' : 'success'}>
-                    {issueDraftQuery.data?.status || 'DRAFT'}
-                  </Badge>
+                <div className="flex items-center gap-2.5">
+                  <CardTitle>Daily Draft</CardTitle>
                   {draftIndentGroups.length > 0 && (
                     <span className="text-xs text-slate-500 font-medium">
-                      ({draftIndentGroups.length} {draftIndentGroups.length === 1 ? 'indent' : 'indents'} | {totalDraftLines} items)
+                      {draftIndentGroups.length} {draftIndentGroups.length === 1 ? 'indent' : 'indents'} · {totalDraftLines} {totalDraftLines === 1 ? 'item' : 'items'}
                     </span>
                   )}
                 </div>
-                <CardDescription>
-                  Enter physical requisition slips (indents) received from hospital departments. Open an indent form to view or add product lines.
-                </CardDescription>
 
                 {issueDraftQuery.data?.status === 'PENDING_APPROVAL' && (
                   <div className="mt-3 p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-amber-900 flex items-start gap-2.5 text-xs">
@@ -1034,24 +987,25 @@ export function DepartmentsView() {
                         <label className="block text-[10px] font-bold text-slate-600 uppercase tracking-wider mb-1">
                           Receiving Department
                         </label>
-                        <select
+                        <Select
+                          size="sm"
                           value={newIndentDeptId || activeDepartments[0]?.id || ''}
                           onChange={(e) => setNewIndentDeptId(e.target.value)}
-                          className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          className="font-medium"
                         >
                           {activeDepartments.map((dept) => (
                             <option key={dept.id} value={dept.id}>
                               {dept.name}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </div>
                       <div className="sm:col-span-2 flex gap-1.5">
                         <Button
                           type="button"
                           variant="primary"
-                          size="sm"
-                          className="w-full justify-center text-xs py-1.5 font-semibold"
+                          size="md"
+                          className="w-full justify-center"
                           onClick={() => {
                             const indentNum = newIndentNumber.trim() || 'Indent-1';
                             const deptId = newIndentDeptId || activeDepartments[0]?.id || '';
@@ -1130,15 +1084,16 @@ export function DepartmentsView() {
                                   className="px-2 py-1 bg-white border border-slate-300 rounded font-mono font-medium text-xs w-32"
                                 />
                                 <span className="font-bold text-slate-600 ml-2">Dept:</span>
-                                <select
+                                <Select
+                                  size="xs"
+                                  wrapperClassName="w-40"
                                   value={headerEditDeptId}
                                   onChange={(e) => setHeaderEditDeptId(e.target.value)}
-                                  className="px-2 py-1 bg-white border border-slate-300 rounded text-xs"
                                 >
                                   {activeDepartments.map((d) => (
                                     <option key={d.id} value={d.id}>{d.name}</option>
                                   ))}
-                                </select>
+                                </Select>
                                 <Button
                                   type="button"
                                   variant="primary"
@@ -1166,9 +1121,6 @@ export function DepartmentsView() {
                                 <span className="font-bold text-slate-900 text-sm">
                                   {group.departmentName}
                                 </span>
-                                <Badge variant="neutral" size="sm">
-                                  {group.items.length} {group.items.length === 1 ? 'line' : 'lines'}
-                                </Badge>
                                 <button
                                   type="button"
                                   title="Edit Indent Form Number or Receiving Department"
@@ -1177,39 +1129,44 @@ export function DepartmentsView() {
                                     setHeaderEditIndentNumber(group.indentNumber);
                                     setHeaderEditDeptId(group.departmentId);
                                   }}
-                                  className="text-[11px] text-blue-600 hover:text-blue-800 underline ml-1"
+                                  className="inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-800 hover:bg-blue-50 px-2 py-1 rounded-md transition-colors cursor-pointer"
                                 >
-                                  ✎ Edit details
+                                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536M9 11l6-6 3 3-6 6H9v-3z" />
+                                  </svg>
+                                  <span>Edit</span>
                                 </button>
                               </div>
                             )}
 
-                            <div className="flex items-center gap-2.5">
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className="text-slate-500">
-                                  Req: <strong className="font-mono text-slate-800">{group.totalRequested}</strong>
-                                </span>
-                                <span className="text-slate-300">|</span>
-                                <span className="text-slate-500">
-                                  Supplied: <strong className="font-mono text-emerald-700">{group.totalSupplied}</strong>
-                                </span>
-                                {group.isFullySupplied ? (
-                                  <Badge variant="success" size="sm">Fully Supplied</Badge>
-                                ) : (
-                                  <Badge variant="warning" size="sm">Partial Fulfillment</Badge>
-                                )}
-                              </div>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              {group.items.length > 0 && (
+                                <div className="flex items-center gap-2 text-xs">
+                                  <span className="text-slate-500">
+                                    Req: <strong className="font-mono text-slate-800">{group.totalRequested}</strong>
+                                  </span>
+                                  <span className="text-slate-300">|</span>
+                                  <span className="text-slate-500">
+                                    Supplied: <strong className="font-mono text-emerald-700">{group.totalSupplied}</strong>
+                                  </span>
+                                  {group.isFullySupplied ? (
+                                    <Badge variant="success" size="sm">Fully Supplied</Badge>
+                                  ) : (
+                                    <Badge variant="warning" size="sm">Partial</Badge>
+                                  )}
+                                </div>
+                              )}
 
                               <Button
                                 type="button"
                                 variant="secondary"
-                                size="sm"
-                                className="text-xs px-2.5 py-1 h-auto font-semibold inline-flex items-center gap-1.5"
+                                size="md"
+                                className="inline-flex items-center gap-1.5"
                                 onClick={() => toggleDraftIndent(group.key)}
                               >
-                                <span>{isOpen ? 'Close Indent' : 'Open Indent'}</span>
+                                <span>{isOpen ? 'Collapse' : 'Open Indent'}</span>
                                 <svg
-                                  className={`w-3.5 h-3.5 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`}
+                                  className={`w-4 h-4 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`}
                                   fill="none"
                                   viewBox="0 0 24 24"
                                   stroke="currentColor"
@@ -1220,9 +1177,9 @@ export function DepartmentsView() {
 
                               <Button
                                 type="button"
-                                variant="danger"
-                                size="sm"
-                                className="text-[11px] px-2 py-1 h-auto"
+                                variant="ghost"
+                                size="md"
+                                className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                                 onClick={() => handleDeleteIndentGroup(group.indentNumber, group.departmentId)}
                               >
                                 Delete
@@ -1230,31 +1187,30 @@ export function DepartmentsView() {
                             </div>
                           </div>
 
-                          {/* Open Indent Form Table & Product Details */}
+                          {/* Open Indent Form: Added Items + Clean Zero-Scroll Entry Panel */}
                           {isOpen && (
-                            <div className="overflow-x-auto">
-                              <Table className="min-w-[700px] border-0 shadow-none text-xs">
-                                <TableHeader>
-                                  <tr>
-                                    <TableHead className="w-10 text-center">S.No</TableHead>
-                                    <TableHead>Product</TableHead>
-                                    <TableHead>Available Stock</TableHead>
-                                    <TableHead align="right">Requested</TableHead>
-                                    <TableHead align="right">Supplied</TableHead>
-                                    <TableHead>Unit</TableHead>
-                                    <TableHead>Fulfillment</TableHead>
-                                    <TableHead>Notes</TableHead>
-                                    <TableHead align="right">Actions</TableHead>
-                                  </tr>
-                                </TableHeader>
-                                <TableBody>
-                                  {group.items.length === 0 && (
-                                    <TableRow>
-                                      <TableCell colSpan={9} className="py-4 text-center text-slate-400 italic">
-                                        No items added to Indent {group.indentNumber} yet. Use the entry row below to add items from the department slip.
-                                      </TableCell>
-                                    </TableRow>
-                                  )}
+                            <div className="divide-y divide-slate-200/80">
+                              {group.items.length === 0 ? (
+                                <div className="py-5 px-4 text-center text-xs text-slate-500">
+                                  No items added to <strong className="text-slate-700">Indent {group.indentNumber}</strong> yet. Use the form below to add items.
+                                </div>
+                              ) : (
+                                <div className="overflow-x-auto">
+                                  <Table className="min-w-[680px] border-0 shadow-none text-xs">
+                                    <TableHeader>
+                                      <tr>
+                                        <TableHead className="w-12 text-center">S.No</TableHead>
+                                        <TableHead>Product</TableHead>
+                                        <TableHead>Available</TableHead>
+                                        <TableHead align="right">Requested</TableHead>
+                                        <TableHead align="right">Supplied</TableHead>
+                                        <TableHead>Unit</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead>Notes</TableHead>
+                                        <TableHead align="right">Actions</TableHead>
+                                      </tr>
+                                    </TableHeader>
+                                    <TableBody>
 
                                   {group.items.map((line, index) => {
                                     const isEditingLine = inlineEditingLineId === line.id;
@@ -1300,15 +1256,16 @@ export function DepartmentsView() {
                                             />
                                           </TableCell>
                                           <TableCell>
-                                            <select
+                                            <Select
+                                              size="xs"
+                                              wrapperClassName="w-24"
                                               value={inlineEditUnitId}
                                               onChange={(e) => setInlineEditUnitId(e.target.value)}
-                                              className="px-1.5 py-1 bg-white border border-slate-300 rounded text-xs"
                                             >
                                               {lineProduct?.units?.filter((u) => u.status !== 'SUPERSEDED').map((u) => (
                                                 <option key={u.id} value={u.id}>{u.unitName}</option>
                                               ))}
-                                            </select>
+                                            </Select>
                                           </TableCell>
                                           <TableCell>
                                             <span className="text-[11px] text-slate-400 italic">Editing</span>
@@ -1373,9 +1330,9 @@ export function DepartmentsView() {
                                         </TableCell>
                                         <TableCell>
                                           {isFull ? (
-                                            <Badge variant="success" size="sm">Full ({supQty}/{reqQty})</Badge>
+                                            <Badge variant="success" size="sm">Full</Badge>
                                           ) : (
-                                            <Badge variant="warning" size="sm">Partial ({supQty}/{reqQty})</Badge>
+                                            <Badge variant="warning" size="sm">Partial</Badge>
                                           )}
                                         </TableCell>
                                         <TableCell className="text-slate-500 text-[11px] truncate max-w-[140px]">
@@ -1404,130 +1361,178 @@ export function DepartmentsView() {
                                     );
                                   })}
 
-                                  {/* Rapid Inline Entry Row (Directly at the bottom of the table) */}
-                                  {issueDraftQuery.data?.status === 'DRAFT' && stockedProducts.length > 0 && (
-                                    <TableRow className="bg-blue-50/60 border-t-2 border-blue-200">
-                                      <TableCell className="font-mono text-center font-bold text-blue-700 text-xs">
-                                        +
-                                      </TableCell>
-                                      <TableCell>
-                                        <select
-                                          value={effectiveIndentRowProductId}
-                                          onChange={(e) => {
-                                            setIndentRowProductId(e.target.value);
-                                            setIndentRowUnitId('');
-                                          }}
-                                          className="w-full px-2 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-medium text-slate-900 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        >
-                                          {stockedProducts.map((p) => {
-                                            const stock = getProductStockInfo(p.id);
-                                            return (
-                                              <option key={p.id} value={p.id}>
-                                                {p.name} ({stock.available} {stock.unitName} avail)
-                                              </option>
-                                            );
-                                          })}
-                                        </select>
-                                      </TableCell>
-                                      <TableCell className="font-mono text-xs font-semibold text-blue-900">
-                                        {selectedIndentRowStock.available} {selectedIndentRowStock.unitName}
-                                      </TableCell>
-                                      <TableCell align="right">
-                                        <input
-                                          type="number"
-                                          min="0.0001"
-                                          step="any"
-                                          placeholder="Req"
-                                          title="Quantity written on indent form"
-                                          value={indentRowRequestedQuantity}
-                                          onChange={(e) => {
-                                            const val = e.target.value;
-                                            setIndentRowRequestedQuantity(val);
-                                            if (!indentRowQuantity || indentRowQuantity === indentRowRequestedQuantity) {
-                                              setIndentRowQuantity(val);
-                                            }
-                                          }}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter' && Number(indentRowQuantity) > 0) {
-                                              e.preventDefault();
-                                              handleAddTabularLine(group.indentNumber, group.departmentId);
-                                            }
-                                          }}
-                                          className="w-16 px-1.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-mono font-medium text-slate-800 text-right shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        />
-                                      </TableCell>
-                                      <TableCell align="right">
-                                        <input
-                                          type="number"
-                                          min="0.0001"
-                                          step="any"
-                                          placeholder="Supply"
-                                          title="Supplied quantity to issue from stock"
-                                          value={indentRowQuantity}
-                                          onChange={(e) => setIndentRowQuantity(e.target.value)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter' && Number(indentRowQuantity) > 0) {
-                                              e.preventDefault();
-                                              handleAddTabularLine(group.indentNumber, group.departmentId);
-                                            }
-                                          }}
-                                          className="w-16 px-1.5 py-1.5 bg-white border border-blue-300 rounded-lg text-xs font-mono font-bold text-slate-900 text-right shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        />
-                                      </TableCell>
-                                      <TableCell>
-                                        <select
-                                          value={effectiveIndentRowUnitId}
-                                          onChange={(e) => setIndentRowUnitId(e.target.value)}
-                                          className="px-1.5 py-1.5 bg-white border border-blue-200 rounded-lg text-xs font-medium text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        >
-                                          {indentRowUnits.map((u) => (
-                                            <option key={u.id} value={u.id}>
-                                              {u.unitName}
-                                            </option>
-                                          ))}
-                                        </select>
-                                      </TableCell>
-                                      <TableCell>
+                                    </TableBody>
+                                  </Table>
+                                </div>
+                              )}
+
+                              {/* Clean, Spacious Zero-Scroll Add Item Panel */}
+                              {issueDraftQuery.data?.status === 'DRAFT' && stockedProducts.length > 0 && (
+                                <div className="p-4 bg-blue-50/40 space-y-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-slate-700">
+                                      Add item
+                                    </span>
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-700">
+                                      <strong className="font-mono text-blue-700">{selectedIndentRowStock.available} {selectedIndentRowStock.unitName}</strong>
+                                      <span className="text-slate-400">available</span>
+                                    </span>
+                                  </div>
+
+                                  <div
+                                    className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
+                                    onKeyDownCapture={(e) => {
+                                      const grid = e.currentTarget;
+                                      const cell = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-grid-row][data-grid-col]');
+                                      if (!cell) return;
+                                      const col = Number(cell.dataset.gridCol);
+                                      handleGridKeyDown(e, {
+                                        container: grid,
+                                        row: 0,
+                                        col,
+                                        rowCount: 1,
+                                        colCount: 6,
+                                        onEnter: () => {
+                                          if (Number(indentRowQuantity) > 0) {
+                                            handleAddTabularLine(group.indentNumber, group.departmentId);
+                                            requestAnimationFrame(() => {
+                                              focusGridCell(grid, 0, 0);
+                                            });
+                                          } else {
+                                            focusGridCell(grid, 0, col < 2 ? 2 : col + 1);
+                                          }
+                                        },
+                                      });
+                                    }}
+                                  >
+                                    {/* Product */}
+                                    <div className="sm:col-span-2 lg:col-span-3 space-y-1" data-grid-row={0} data-grid-col={0}>
+                                      <label className="text-xs font-medium text-slate-700 block">Product</label>
+                                      <Select
+                                        size="md"
+                                        value={effectiveIndentRowProductId}
+                                        onChange={(e) => {
+                                          setIndentRowProductId(e.target.value);
+                                          setIndentRowUnitId('');
+                                        }}
+                                        className="font-medium"
+                                      >
+                                        {stockedProducts.map((p) => (
+                                          <option key={p.id} value={p.id}>
+                                            {p.name}
+                                          </option>
+                                        ))}
+                                      </Select>
+                                    </div>
+
+                                    {/* Requested */}
+                                    <div className="lg:col-span-2 space-y-1" data-grid-row={0} data-grid-col={1}>
+                                      <label className="text-xs font-medium text-slate-700 block">Requested</label>
+                                      <input
+                                        type="number"
+                                        min="0.0001"
+                                        step="any"
+                                        placeholder="Qty"
+                                        title="Quantity written on indent form"
+                                        value={indentRowRequestedQuantity}
+                                        onChange={(e) => {
+                                          const val = e.target.value;
+                                          setIndentRowRequestedQuantity(val);
+                                          if (!indentRowQuantity || indentRowQuantity === indentRowRequestedQuantity) {
+                                            setIndentRowQuantity(val);
+                                          }
+                                        }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' && Number(indentRowQuantity) > 0) {
+                                            e.preventDefault();
+                                            handleAddTabularLine(group.indentNumber, group.departmentId);
+                                          }
+                                        }}
+                                        className="w-full min-h-[38px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-mono font-medium text-slate-900 text-right shadow-2xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                                      />
+                                    </div>
+
+                                    {/* Supplied */}
+                                    <div className="lg:col-span-2 space-y-1" data-grid-row={0} data-grid-col={2}>
+                                      <div className="flex items-center justify-between gap-1">
+                                        <label className="text-xs font-medium text-slate-700">Supplied</label>
                                         {Number(indentRowQuantity) > 0 && (
                                           Number(indentRowQuantity) >= (Number(indentRowRequestedQuantity) || Number(indentRowQuantity)) ? (
-                                            <Badge variant="success" size="sm">Full</Badge>
+                                            <span className="text-[10px] font-semibold text-emerald-700">Full</span>
                                           ) : (
-                                            <Badge variant="warning" size="sm">Partial</Badge>
+                                            <span className="text-[10px] font-semibold text-amber-700">Partial</span>
                                           )
                                         )}
-                                      </TableCell>
-                                      <TableCell>
-                                        <input
-                                          type="text"
-                                          placeholder="Note (optional)"
-                                          value={indentRowNotes}
-                                          onChange={(e) => setIndentRowNotes(e.target.value)}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter' && Number(indentRowQuantity) > 0) {
-                                              e.preventDefault();
-                                              handleAddTabularLine(group.indentNumber, group.departmentId);
-                                            }
-                                          }}
-                                          className="w-full px-2 py-1.5 bg-white border border-blue-200 rounded-lg text-xs text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        />
-                                      </TableCell>
-                                      <TableCell align="right">
-                                        <Button
-                                          type="button"
-                                          variant="primary"
-                                          size="sm"
-                                          disabled={!Number(indentRowQuantity) || Number(indentRowQuantity) <= 0}
-                                          onClick={() => handleAddTabularLine(group.indentNumber, group.departmentId)}
-                                          className="text-xs px-2.5 py-1.5 h-auto font-semibold gap-1"
-                                        >
-                                          <span>+</span>
-                                          <span>Add</span>
-                                        </Button>
-                                      </TableCell>
-                                    </TableRow>
-                                  )}
-                                </TableBody>
-                              </Table>
+                                      </div>
+                                      <input
+                                        type="number"
+                                        min="0.0001"
+                                        step="any"
+                                        placeholder="Qty"
+                                        title="Supplied quantity to issue from stock"
+                                        value={indentRowQuantity}
+                                        onChange={(e) => setIndentRowQuantity(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' && Number(indentRowQuantity) > 0) {
+                                            e.preventDefault();
+                                            handleAddTabularLine(group.indentNumber, group.departmentId);
+                                          }
+                                        }}
+                                        className="w-full min-h-[38px] px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono font-bold text-slate-900 text-right shadow-2xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                                      />
+                                    </div>
+
+                                    {/* Unit */}
+                                    <div className="lg:col-span-2 space-y-1" data-grid-row={0} data-grid-col={3}>
+                                      <label className="text-xs font-medium text-slate-700 block">Unit</label>
+                                      <Select
+                                        size="md"
+                                        value={effectiveIndentRowUnitId}
+                                        onChange={(e) => setIndentRowUnitId(e.target.value)}
+                                        className="font-medium"
+                                      >
+                                        {indentRowUnits.map((u) => (
+                                          <option key={u.id} value={u.id}>
+                                            {u.unitName}
+                                          </option>
+                                        ))}
+                                      </Select>
+                                    </div>
+
+                                    {/* Notes */}
+                                    <div className="lg:col-span-2 space-y-1" data-grid-row={0} data-grid-col={4}>
+                                      <label className="text-xs font-medium text-slate-700 block">Note (optional)</label>
+                                      <input
+                                        type="text"
+                                        placeholder="Optional note..."
+                                        value={indentRowNotes}
+                                        onChange={(e) => setIndentRowNotes(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter' && Number(indentRowQuantity) > 0) {
+                                            e.preventDefault();
+                                            handleAddTabularLine(group.indentNumber, group.departmentId);
+                                          }
+                                        }}
+                                        className="w-full min-h-[38px] px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 shadow-2xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
+                                      />
+                                    </div>
+
+                                    {/* Primary Add Button */}
+                                    <div className="sm:col-span-2 lg:col-span-1" data-grid-row={0} data-grid-col={5}>
+                                      <Button
+                                        type="button"
+                                        variant="primary"
+                                        size="md"
+                                        className="w-full min-h-[38px] justify-center font-semibold shadow-sm shadow-blue-600/15"
+                                        disabled={!Number(indentRowQuantity) || Number(indentRowQuantity) <= 0}
+                                        onClick={() => handleAddTabularLine(group.indentNumber, group.departmentId)}
+                                      >
+                                        + Add
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           )}
                         </div>

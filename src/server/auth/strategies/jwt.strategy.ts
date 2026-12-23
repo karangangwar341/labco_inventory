@@ -41,7 +41,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     const payload: JwtPayload = maybePayload || reqOrPayload;
 
     const incomingUserAgent = req?.headers?.['user-agent'];
-    const incomingDeviceId = (req?.headers?.['x-device-id'] as string) || (payload.deviceId ?? undefined);
+    const incomingDeviceId = req?.headers?.['x-device-id'] as string | undefined;
     const ipAddress = req?.ip || req?.socket?.remoteAddress;
 
     const user = await this.authService.validateSession(payload.sub, payload.sessionId, {
@@ -60,8 +60,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       role: user.role,
       status: user.status,
       sessionId: payload.sessionId,
-      warehouseId: user.warehouseId ?? payload.warehouseId ?? null,
-      projectId: user.projectId ?? payload.projectId ?? null,
+      warehouseId: user.warehouseId ?? null,
+      projectId: user.projectId ?? null,
     };
   }
 }

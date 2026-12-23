@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/Button';
+import { Select } from '../../../components/ui/Select';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { notificationsService } from '../../notifications/notifications.service';
@@ -58,7 +59,7 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   approvalRequirements: {
     stockRequests: { STOCK_IN: true, STOCK_OUT: true, DISPATCH: true, TRANSFER: true, ADJUSTMENT: true },
     shipmentReceipt: true,
-    manufacturing: false,
+    manufacturing: true,
     departmentIssue: true,
     departmentReturn: true,
     imports: { stockIn: true, stockOut: true },
@@ -74,6 +75,7 @@ const APPROVAL_LABELS = [
   ['shipmentReceipt', 'Shipment receipt confirmation'],
   ['manufacturing', 'Manufacturing runs'],
   ['departmentIssue', 'Department issue batches'],
+  ['departmentReturn', 'Department returns'],
   ['imports.stockIn', 'Stock-in imports'],
   ['imports.stockOut', 'Stock-out imports'],
 ] as const;
@@ -104,6 +106,7 @@ export function SystemSettingsForm() {
     queryFn: () => apiClient.get<AiSettingsResponse>(endpoints.admin.aiSettings()),
   });
   const [aiEnabled, setAiEnabled] = useState(true);
+  const [showAiSettings, setShowAiSettings] = useState(false);
   const [providerPreference, setProviderPreference] = useState<AiProviderPreference>('AUTO');
   const [textOnlyOcrMode, setTextOnlyOcrMode] = useState(false);
   const [geminiModel, setGeminiModel] = useState('gemini-2.5-flash');
@@ -282,13 +285,35 @@ export function SystemSettingsForm() {
         <div className="flex justify-end"><Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Saving...' : 'Save settings'}</Button></div>
       </form>
 
-      {/* AI Bill & Invoice Scanning Configuration (Gemini / ChatGPT / OpenRouter) */}
-      <section className="space-y-4 rounded-xl border border-[#dbe3ee] bg-white p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-[#172033]">AI Bill &amp; Invoice Scanning (Gemini, ChatGPT &amp; OpenRouter)</h2>
-            <p className="mt-1 text-sm text-[#5b6678]">
-              Configure Google Gemini, OpenAI (ChatGPT), or OpenRouter to read PDFs and bill images directly and match against the caller&apos;s authorized catalog. By default (Auto), Gemini is used whenever a Gemini key is configured; otherwise it falls back to ChatGPT/OpenRouter and then local OCR + fuzzy matching.
+      {/* AI Bill & Invoice Scanning Configuration (Collapsed by default) */}
+      <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowAiSettings((prev) => !prev)}
+          aria-expanded={showAiSettings}
+          className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <svg
+                className={`w-4 h-4 text-slate-400 transition-transform duration-150 shrink-0 ${
+                  showAiSettings ? 'rotate-90 text-blue-600' : ''
+                }`}
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Advanced: AI Provider Settings
+              </h2>
+            </div>
+            <p className="mt-0.5 pl-6 text-xs text-slate-500">
+              {showAiSettings
+                ? 'Configure Google Gemini, OpenAI (ChatGPT), or OpenRouter models and API keys.'
+                : 'Click to expand Gemini, ChatGPT, and OpenRouter configuration.'}
             </p>
           </div>
           {aiSettingsQuery.data && (
@@ -313,7 +338,10 @@ export function SystemSettingsForm() {
                     : 'Local OCR Fallback'}
             </span>
           )}
-        </div>
+        </button>
+
+        {showAiSettings && (
+          <div className="p-4 pt-3 border-t border-slate-100 space-y-4 animate-fade-in">
 
         {aiNotice && <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] p-3 text-xs text-[#18794e]">{aiNotice}</div>}
         {aiError && <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] p-3 text-xs text-[#b42318]">{aiError}</div>}
@@ -365,17 +393,17 @@ export function SystemSettingsForm() {
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Active Provider Strategy
             </label>
-            <select
+            <Select
               value={providerPreference}
               onChange={(e) => setProviderPreference(e.target.value as AiProviderPreference)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium bg-white focus:border-blue-500 focus:outline-none"
+              className="font-medium"
             >
               <option value="AUTO">Auto: Use Gemini if key present → ChatGPT → OpenRouter → Local OCR</option>
               <option value="GEMINI">Prefer Google Gemini (fallback to OpenRouter/Local)</option>
               <option value="OPENAI">Prefer OpenAI / ChatGPT (fallback to Gemini/OpenRouter/Local)</option>
               <option value="OPENROUTER">Prefer OpenRouter (fallback to Local OCR)</option>
               <option value="LOCAL">Local OCR &amp; Fuzzy Matching Only (Disable External AI)</option>
-            </select>
+            </Select>
           </div>
         </div>
 
@@ -443,18 +471,19 @@ export function SystemSettingsForm() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Gemini Model</label>
-              <select
+              <Select
+                size="sm"
+                wrapperClassName="mb-1.5"
                 value={GEMINI_PRESETS.some((p) => p.value === geminiModel) ? geminiModel : '__custom__'}
                 onChange={(e) => {
                   if (e.target.value !== '__custom__') setGeminiModel(e.target.value);
                 }}
-                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none mb-1.5"
               >
                 {GEMINI_PRESETS.map((p) => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
                 <option value="__custom__">Custom Gemini Model</option>
-              </select>
+              </Select>
               <input
                 type="text"
                 value={geminiModel}
@@ -526,18 +555,19 @@ export function SystemSettingsForm() {
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">ChatGPT Model</label>
-              <select
+              <Select
+                size="sm"
+                wrapperClassName="mb-1.5"
                 value={OPENAI_PRESETS.some((p) => p.value === openaiModel) ? openaiModel : '__custom__'}
                 onChange={(e) => {
                   if (e.target.value !== '__custom__') setOpenaiModel(e.target.value);
                 }}
-                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none mb-1.5"
               >
                 {OPENAI_PRESETS.map((p) => (
                   <option key={p.value} value={p.value}>{p.label}</option>
                 ))}
                 <option value="__custom__">Custom OpenAI Model</option>
-              </select>
+              </Select>
               <input
                 type="text"
                 value={openaiModel}
@@ -622,12 +652,12 @@ export function SystemSettingsForm() {
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Primary Vision / Extraction Model
               </label>
-              <select
+              <Select
+                wrapperClassName="mb-1.5"
                 value={OPENROUTER_VISION_PRESETS.some((p) => p.value === aiModel) ? aiModel : '__custom__'}
                 onChange={(e) => {
                   if (e.target.value !== '__custom__') setAiModel(e.target.value);
                 }}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:border-blue-500 focus:outline-none mb-1.5"
               >
                 {OPENROUTER_VISION_PRESETS.map((preset) => (
                   <option key={preset.value} value={preset.value}>
@@ -635,7 +665,7 @@ export function SystemSettingsForm() {
                   </option>
                 ))}
                 <option value="__custom__">Custom OpenRouter Model ID</option>
-              </select>
+              </Select>
               <input
                 type="text"
                 value={aiModel}
@@ -685,6 +715,8 @@ export function SystemSettingsForm() {
             {saveAiMutation.isPending ? 'Saving AI Settings...' : 'Save AI Settings'}
           </Button>
         </div>
+          </div>
+        )}
       </section>
     </div>
   );

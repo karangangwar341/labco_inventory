@@ -9,6 +9,7 @@ import { Badge } from "../../../components/ui/Badge";
 import { Button } from "../../../components/ui/Button";
 import { Modal } from "../../../components/ui/Modal";
 import { Input } from "../../../components/ui/Input";
+import { Select } from "../../../components/ui/Select";
 import { EmptyState } from "../../../components/feedback/EmptyState";
 import { LoadingState } from "../../../components/feedback/LoadingState";
 import { ErrorState } from "../../../components/feedback/ErrorState";
@@ -693,7 +694,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                 <Button variant="secondary">Department Issues</Button>
               </Link>
               {canCreateRuns && (
-                <Button variant="primary" onClick={openNewRun}>
+                <Button variant="primary" size="lg" onClick={openNewRun}>
                   + New Production Formula
                 </Button>
               )}
@@ -709,14 +710,14 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               onClick={() => scanMutation.mutate()}
               isLoading={scanMutation.isPending}
             >
               Scan Stock & Alerts
             </Button>
             {canCreateRuns && (
-              <Button variant="primary" size="sm" onClick={openNewRun}>
+              <Button variant="primary" size="lg" onClick={openNewRun}>
                 + New Production Formula
               </Button>
             )}
@@ -889,10 +890,12 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
               {isSuperAdmin && !propProjectId && (
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-slate-500 font-medium">Filter Project:</span>
-                  <select
+                  <Select
+                    size="sm"
+                    wrapperClassName="w-48"
                     value={runsProjectId}
                     onChange={(e) => setRunsProjectId(e.target.value)}
-                    className="px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-medium focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:bg-white"
+                    className="bg-slate-50 font-medium"
                   >
                     <option value="">All Projects</option>
                     {projects.map((c) => (
@@ -900,7 +903,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
               )}
             </div>
@@ -1428,14 +1431,13 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
             <label className="block font-medium text-slate-900 mb-1">
               Manufactured product
             </label>
-            <select
+            <Select
               value={effectiveYieldProductId}
               onChange={(e) => {
                 setYieldProductId(e.target.value);
                 setYieldUnitId("");
               }}
               required
-              className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
             >
               {!manufacturedProducts.length && (
                 <option value="">
@@ -1447,7 +1449,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                   {prod.name}
                 </option>
               ))}
-            </select>
+            </Select>
             {effectiveYieldProductId && (() => {
               const stock = stockByProductId.get(effectiveYieldProductId);
               const avail = stock?.availableQty ?? 0;
@@ -1478,11 +1480,10 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
               <label className="block font-medium text-slate-900 mb-1">
                 Output unit
               </label>
-              <select
+              <Select
                 value={effectiveYieldUnitId}
                 onChange={(event) => setYieldUnitId(event.target.value)}
                 required
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900"
               >
                 {yieldUnits.map((unit) => (
                   <option key={unit.id} value={unit.id}>
@@ -1490,7 +1491,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                     {unit.isBaseUnit ? " (base unit)" : ""}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
 
@@ -1569,7 +1570,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                   <label className="mb-1 block font-medium text-slate-900">
                     Raw material {index + 1}
                   </label>
-                  <select
+                  <Select
                     value={line.productId}
                     onChange={(event) => {
                       const productId = event.target.value;
@@ -1582,7 +1583,6 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                       );
                     }}
                     required
-                    className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none"
                   >
                     <option value="">Choose a raw material</option>
                     {rawMaterials.map((product) => (
@@ -1598,7 +1598,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                         {product.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
@@ -1623,7 +1623,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                     <label className="mb-1 block font-medium text-slate-900">
                       Unit
                     </label>
-                    <select
+                    <Select
                       value={line.unitId}
                       onChange={(event) =>
                         setInputLines((current) =>
@@ -1636,7 +1636,6 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                       }
                       required
                       disabled={!line.units.length}
-                      className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:outline-none disabled:bg-slate-100"
                     >
                       {!line.units.length && (
                         <option value="">Choose a material first</option>
@@ -1647,7 +1646,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                           {unit.isBaseUnit ? " (base)" : ""}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </div>
                 </div>
 
@@ -1703,33 +1702,38 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
             ))}
           </div>
 
-          <div className="pt-2 flex flex-wrap justify-end gap-2">
+          <div className="pt-3 border-t border-slate-100 flex flex-wrap justify-between items-center gap-2">
             <Button
               type="button"
-              variant="secondary"
+              variant="ghost"
+              size="md"
               onClick={() => setIsModalOpen(false)}
             >
               Cancel
             </Button>
-            <Button
-              variant="secondary"
-              type="button"
-              isLoading={createMutation.isPending && !submittingAfterSave}
-              onClick={() => handleSaveDraft(false)}
-            >
-              Save draft
-            </Button>
-            <Button
-              variant="primary"
-              type="button"
-              isLoading={
-                (createMutation.isPending && submittingAfterSave) ||
-                submitMutation.isPending
-              }
-              onClick={() => handleSaveDraft(true)}
-            >
-              Save &amp; Submit for Approval
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="secondary"
+                size="md"
+                type="button"
+                isLoading={createMutation.isPending && !submittingAfterSave}
+                onClick={() => handleSaveDraft(false)}
+              >
+                Save draft
+              </Button>
+              <Button
+                variant="primary"
+                size="lg"
+                type="button"
+                isLoading={
+                  (createMutation.isPending && submittingAfterSave) ||
+                  submitMutation.isPending
+                }
+                onClick={() => handleSaveDraft(true)}
+              >
+                Save &amp; Submit for Approval
+              </Button>
+            </div>
           </div>
         </form>
       </Modal>

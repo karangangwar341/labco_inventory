@@ -185,6 +185,11 @@ export class UsersService {
       }
     }
 
+    const scopeChanged =
+      (dto.role !== undefined && dto.role !== user.role) ||
+      (dto.warehouseId !== undefined && (dto.warehouseId || null) !== user.warehouseId) ||
+      (dto.projectId !== undefined && (dto.projectId || null) !== user.projectId);
+
     const updated = await this.prisma.user.update({
       where: { id },
       data: updateData,
@@ -203,6 +208,26 @@ export class UsersService {
         updatedAt: true,
       },
     });
+
+    // Clear old warehouse ownership if unassigned or moved to a different warehouse
+    if (
+      dto.warehouseId !== undefined &&
+      user.warehouseId &&
+      user.warehouseId !== (dto.warehouseId || null)
+    ) {
+      await this.prisma.warehouse.updateMany({
+        where: { id: user.warehouseId, storeAdminId: user.id },
+        data: { storeAdminId: null },
+      });
+    }
+
+    // Revoke active sessions whenever role or location/project scope changes
+    if (scopeChanged) {
+      await this.prisma.session.updateMany({
+        where: { userId: id, isRevoked: false },
+        data: { isRevoked: true, revokedAt: new Date() },
+      });
+    }
 
     return updated;
   }

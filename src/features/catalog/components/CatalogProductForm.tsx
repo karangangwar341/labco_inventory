@@ -1373,10 +1373,9 @@ export function CatalogProductForm({
             <label className="block text-xs font-semibold text-slate-700 mb-1">
               Classification / Category
             </label>
-            <select
+            <Select
               value={modalUnitCategory}
               onChange={(e) => setModalUnitCategory(e.target.value as any)}
-              className="w-full text-xs rounded-lg border border-slate-300 bg-white p-2 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               <option value="PACKAGING">Packaging (Boxes, Packs, Cartons, Kits)</option>
               <option value="CONTAINER">Container (Vials, Ampoules, Bottles, Tubes)</option>
@@ -1384,7 +1383,7 @@ export function CatalogProductForm({
               <option value="WEIGHT">Weight / Mass (Kilograms, Grams, Milligrams)</option>
               <option value="COUNT">Count (Pieces, Units, Strips)</option>
               <option value="OTHER">Other / Specialized</option>
-            </select>
+            </Select>
           </div>
 
           {role === 'SUPER_ADMIN' && (

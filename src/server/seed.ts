@@ -4,20 +4,19 @@ import * as bcrypt from 'bcrypt';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('Seeding enterprise database with Super Admin...');
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run development seed script in production. Use bootstrap:super-admin instead.');
+  }
 
-  const defaultPasswordHash = await bcrypt.hash('Password123!', 10);
+  console.log('Seeding local development database with Super Admin...');
 
-  // Ensure default superadmin exists and is active
-  const superAdmin = await prisma.user.upsert({
+  const devPassword = process.env.SEED_SUPER_ADMIN_PASSWORD || 'Password123!';
+  const defaultPasswordHash = await bcrypt.hash(devPassword, 12);
+
+  // Do not overwrite an existing account's password on re-seed
+  await prisma.user.upsert({
     where: { username: 'superadmin' },
-    update: {
-      passwordHash: defaultPasswordHash,
-      role: UserRole.SUPER_ADMIN,
-      status: UserStatus.ACTIVE,
-      warehouseId: null,
-      projectId: null,
-    },
+    update: {},
     create: {
       username: 'superadmin',
       passwordHash: defaultPasswordHash,
@@ -26,11 +25,7 @@ async function main() {
     },
   });
 
-  console.log('✓ Super Admin account is ready:');
-  console.log('  Username: superadmin');
-  console.log('  Role:     SUPER_ADMIN');
-  console.log('  Status:   ACTIVE');
-  console.log('  Password: Password123!');
+  console.log('✓ Super Admin account is ready (username: superadmin).');
   console.log('--------------------------------------------------');
 }
 

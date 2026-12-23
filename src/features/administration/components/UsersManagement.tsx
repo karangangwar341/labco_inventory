@@ -8,6 +8,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { Input } from '../../../components/ui/Input';
+import { Select } from '../../../components/ui/Select';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../../components/ui/Table';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
@@ -645,25 +646,25 @@ export function UsersManagement() {
 
           <label className="block space-y-1 text-sm font-medium text-[#172033]">
             <span>Role *</span>
-            <select
+            <Select
               value={newRole}
               onChange={(event) => setNewRole(event.target.value as UserRole)}
-              className="min-h-11 w-full rounded-md border border-[#dbe3ee] bg-white px-3 text-sm"
+              className="min-h-11"
             >
               <option value="STORE_ADMIN">Store Admin (Warehouse)</option>
               <option value="PROJECT_ADMIN">Project Admin (Hospital / Clinic)</option>
               <option value="SUPER_ADMIN">Super Admin (Company-wide)</option>
-            </select>
+            </Select>
           </label>
 
           {newRole === 'STORE_ADMIN' && (
             <label className="block space-y-1 text-sm font-medium text-[#172033]">
               <span>Initial Warehouse (Optional)</span>
-              <select
+              <Select
                 value={warehouseId}
                 onChange={(event) => setWarehouseId(event.target.value)}
                 disabled={organizationsLoading}
-                className="min-h-11 w-full rounded-md border border-[#dbe3ee] bg-white px-3 text-sm"
+                className="min-h-11"
               >
                 <option value="">Choose a warehouse (optional, can assign later)</option>
                 {(warehousesQuery.data ?? [])
@@ -673,19 +674,19 @@ export function UsersManagement() {
                       {item.name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </label>
           )}
 
           {newRole === 'PROJECT_ADMIN' && (
             <label className="block space-y-1 text-sm font-medium text-[#172033]">
               <span>Project Facility *</span>
-              <select
+              <Select
                 value={projectId}
                 onChange={(event) => setProjectId(event.target.value)}
                 required
                 disabled={organizationsLoading}
-                className="min-h-11 w-full rounded-md border border-[#dbe3ee] bg-white px-3 text-sm"
+                className="min-h-11"
               >
                 <option value="">Choose a project</option>
                 {(projectsQuery.data ?? [])
@@ -695,7 +696,7 @@ export function UsersManagement() {
                       {item.name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </label>
           )}
 
@@ -785,25 +786,25 @@ export function UsersManagement() {
 
           <label className="block space-y-1 text-sm font-medium text-[#172033]">
             <span>Role</span>
-            <select
+            <Select
               value={editRole}
               onChange={(event) => setEditRole(event.target.value as UserRole)}
-              className="min-h-11 w-full rounded-md border border-[#dbe3ee] bg-white px-3 text-sm"
+              className="min-h-11"
             >
               <option value="STORE_ADMIN">Store Admin</option>
               <option value="PROJECT_ADMIN">Project Admin</option>
               <option value="SUPER_ADMIN">Super Admin</option>
-            </select>
+            </Select>
           </label>
 
           {editRole === 'STORE_ADMIN' && (
             <label className="block space-y-1 text-sm font-medium text-[#172033]">
               <span>Assigned Warehouse</span>
-              <select
+              <Select
                 value={editWarehouseId}
                 onChange={(event) => setEditWarehouseId(event.target.value)}
                 disabled={organizationsLoading}
-                className="min-h-11 w-full rounded-md border border-[#dbe3ee] bg-white px-3 text-sm"
+                className="min-h-11"
               >
                 <option value="">Choose a warehouse (or unassigned)</option>
                 {(warehousesQuery.data ?? [])
@@ -813,18 +814,18 @@ export function UsersManagement() {
                       {item.name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </label>
           )}
 
           {editRole === 'PROJECT_ADMIN' && (
             <label className="block space-y-1 text-sm font-medium text-[#172033]">
               <span>Assigned Project Facility</span>
-              <select
+              <Select
                 value={editProjectId}
                 onChange={(event) => setEditProjectId(event.target.value)}
                 disabled={organizationsLoading}
-                className="min-h-11 w-full rounded-md border border-[#dbe3ee] bg-white px-3 text-sm"
+                className="min-h-11"
               >
                 <option value="">Choose a project</option>
                 {(projectsQuery.data ?? [])
@@ -834,7 +835,7 @@ export function UsersManagement() {
                       {item.name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </label>
           )}
 

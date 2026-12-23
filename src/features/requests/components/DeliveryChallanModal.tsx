@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
-import html2canvas from 'html2canvas';
 import { StockRequest, StockRequestLine } from '../requests.types';
 import { Button } from '@/components/ui/Button';
 import { useAuth } from '@/features/auth/auth.store';
@@ -20,8 +19,9 @@ export function DeliveryChallanModal({ isOpen, onClose, request }: DeliveryChall
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [logoDataUrl, setLogoDataUrl] = useState<string>('/labco-logo.png');
 
-  // Convert logo to base64 Data URL to prevent canvas tainting
+  // Convert logo to base64 Data URL to prevent canvas tainting (lazy: only when opened)
   useEffect(() => {
+    if (!isOpen || logoDataUrl.startsWith('data:')) return;
     fetch('/labco-logo.png')
       .then((res) => res.blob())
       .then((blob) => {
@@ -34,7 +34,7 @@ export function DeliveryChallanModal({ isOpen, onClose, request }: DeliveryChall
         reader.readAsDataURL(blob);
       })
       .catch(() => {});
-  }, []);
+  }, [isOpen, logoDataUrl]);
 
   // Prevent background scrolling and reset modal scroll to top when opened
   useEffect(() => {
@@ -96,6 +96,13 @@ export function DeliveryChallanModal({ isOpen, onClose, request }: DeliveryChall
     const logoUrl = origin ? `${origin}/labco-logo.png` : '/labco-logo.png';
     const finalHtml = printHtml.replaceAll('/labco-logo.png', logoUrl);
 
+    const safeTitle = String(challanNumber || '')
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+
     // 1. Try dedicated print popup window
     const printWindow = window.open('', '_blank', 'width=880,height=950');
     if (printWindow) {
@@ -104,7 +111,7 @@ export function DeliveryChallanModal({ isOpen, onClose, request }: DeliveryChall
         <html lang="en">
           <head>
             <meta charset="utf-8" />
-            <title>Delivery Challan - ${challanNumber}</title>
+            <title>Delivery Challan - ${safeTitle}</title>
             <style>
               @page {
                 size: A4 portrait;
@@ -178,7 +185,7 @@ export function DeliveryChallanModal({ isOpen, onClose, request }: DeliveryChall
         <!DOCTYPE html>
         <html lang="en">
           <head>
-            <title>Delivery Challan - ${challanNumber}</title>
+            <title>Delivery Challan - ${safeTitle}</title>
             <style>
               @page { size: A4 portrait; margin: 8mm 10mm; }
               *, *::before, *::after { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
@@ -242,6 +249,7 @@ export function DeliveryChallanModal({ isOpen, onClose, request }: DeliveryChall
     };
 
     try {
+      const { default: html2canvas } = await import('html2canvas');
       const canvas = await html2canvas(element, {
         scale: 2,
         useCORS: true,

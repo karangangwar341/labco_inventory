@@ -181,7 +181,7 @@ export class ProjectsService {
 
   async findById(id: string, currentUser: AuthenticatedUser) {
     if (currentUser.role === UserRole.PROJECT_ADMIN) {
-      const user = await this.prisma.user.findUnique({ where: { id: currentUser.id } });
+      const user = await this.prisma.user.findUnique({ where: { id: currentUser.id }, select: { projectId: true } });
       if (user?.projectId !== id) {
         throw new ForbiddenException('Access denied to other project organization data');
       }

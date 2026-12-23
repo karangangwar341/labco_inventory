@@ -10,7 +10,10 @@ export async function GET(req: Request) {
     requireRoles(user, [UserRole.SUPER_ADMIN]);
     const { searchParams } = new URL(req.url);
     const status = (searchParams.get('status') as BackupStatus) || undefined;
-    const limit = searchParams.get('limit') ? Number(searchParams.get('limit')) : undefined;
+    const rawLimit = searchParams.get('limit') ? Number(searchParams.get('limit')) : undefined;
+    const limit = rawLimit !== undefined && Number.isFinite(rawLimit) && rawLimit > 0
+      ? Math.min(Math.floor(rawLimit), 200)
+      : undefined;
 
     const data = await container.backupsService.getBackups({ status, limit });
     return NextResponse.json(data);

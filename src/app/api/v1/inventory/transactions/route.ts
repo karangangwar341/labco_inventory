@@ -6,7 +6,8 @@ export async function GET(req: Request) {
   try {
     const user = await authenticateUser(req);
     const { searchParams } = new URL(req.url);
-    const limit = searchParams.get('limit') ? Number(searchParams.get('limit')) : 50;
+    const rawLimit = searchParams.get('limit') ? Number(searchParams.get('limit')) : 50;
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.floor(rawLimit), 500) : 50;
     const startDate = searchParams.get('startDate') || undefined;
     const endDate = searchParams.get('endDate') || undefined;
 

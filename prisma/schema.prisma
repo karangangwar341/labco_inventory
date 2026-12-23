@@ -463,6 +463,7 @@ model InventoryBalance {
 
   @@unique([locationId, productId])
   @@index([locationId])
+  @@index([locationId, updatedAt])
   @@index([productId])
   @@map("inventory_balances")
 }
@@ -506,7 +507,9 @@ model LedgerEntry {
   product     Product           @relation(fields: [productId], references: [id], onDelete: Restrict)
 
   @@index([locationId])
+  @@index([locationId, createdAt])
   @@index([productId])
+  @@index([productId, createdAt])
   @@index([transactionId])
   @@map("ledger_entries")
 }
@@ -580,6 +583,7 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([userId, isRevoked])
   @@index([deviceId])
   @@map("sessions")
 }
@@ -625,8 +629,12 @@ model StockRequest {
   shipment            Shipment?
 
   @@index([status])
+  @@index([status, createdAt])
   @@index([requesterId])
   @@index([projectId])
+  @@index([projectId, createdAt])
+  @@index([sourceLocationId])
+  @@index([destinationLocationId])
   @@map("stock_requests")
 }
 
@@ -715,8 +723,10 @@ model Shipment {
   lines               ShipmentLine[]
 
   @@index([status])
+  @@index([status, createdAt])
   @@index([sourceLocationId])
   @@index([destinationLocationId])
+  @@index([destinationLocationId, createdAt])
   @@index([discrepancyResolution, discrepancyResolvedAt])
   @@map("shipments")
 }
@@ -776,7 +786,9 @@ model ProductionRun {
   outputs     ProductionOutput[]
 
   @@index([projectId])
+  @@index([projectId, createdAt])
   @@index([status])
+  @@index([status, createdAt])
   @@index([productionReference])
   @@map("production_runs")
 }
@@ -877,6 +889,7 @@ model DepartmentIssue {
   reservations Reservation[]
 
   @@index([projectId])
+  @@index([projectId, createdAt])
   @@index([departmentId])
   @@index([productId])
   @@index([status])
@@ -937,6 +950,7 @@ model DepartmentReturn {
   approvedBy      User?            @relation("DepartmentReturnApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
 
   @@index([projectId])
+  @@index([projectId, createdAt])
   @@index([departmentId])
   @@index([departmentIssueId])
   @@index([productId])
@@ -982,6 +996,7 @@ model ImportBatch {
   rows       ImportRow[]
 
   @@index([uploadedById])
+  @@index([uploadedById, createdAt])
   @@index([status])
   @@index([importType])
   @@map("import_batches")
@@ -1025,6 +1040,8 @@ model Notification {
   recipient User @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
 
   @@index([recipientUserId])
+  @@index([recipientUserId, readAt])
+  @@index([recipientUserId, createdAt])
   @@index([eventType])
   @@index([readAt])
   @@map("notifications")
@@ -1063,8 +1080,10 @@ model AuditEvent {
 
   @@index([actorUserId])
   @@index([action])
+  @@index([action, occurredAt])
   @@index([entityType])
   @@index([occurredAt])
+  @@index([correlationId])
   @@map("audit_events")
 }
 

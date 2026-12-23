@@ -246,7 +246,11 @@ const RAW_DATA: SeedItem[] = [
 ];
 
 async function main() {
-  console.log('--- STARTING COMPLETE DATA RESET & MASTER CATALOG SEEDING ---');
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Refusing to run destructive seed-catalog script in production.');
+  }
+
+  console.log('--- STARTING DEVELOPMENT DATA RESET & MASTER CATALOG SEEDING ---');
 
   // Step 1: Wipe all transactional, operational, and inventory data
   console.log('1. Purging operational, ledger, and transactional records...');
@@ -278,18 +282,13 @@ async function main() {
   await prisma.category.deleteMany({});
   console.log('   ✓ Cleared old products and categories.');
 
-  // Step 3: Ensure administrative user accounts
+  // Step 3: Ensure administrative user accounts (never overwrite existing password)
   console.log('3. Verifying administrative accounts...');
-  const defaultPasswordHash = await bcrypt.hash('Password123!', 10);
+  const devPassword = process.env.SEED_SUPER_ADMIN_PASSWORD || 'Password123!';
+  const defaultPasswordHash = await bcrypt.hash(devPassword, 12);
   const superAdmin = await prisma.user.upsert({
     where: { username: 'superadmin' },
-    update: {
-      passwordHash: defaultPasswordHash,
-      role: UserRole.SUPER_ADMIN,
-      status: UserStatus.ACTIVE,
-      warehouseId: null,
-      projectId: null,
-    },
+    update: {},
     create: {
       username: 'superadmin',
       passwordHash: defaultPasswordHash,

@@ -252,7 +252,9 @@ export class BackupsService {
 
     // Step 2: Database and Ledger/Balance Invariant Reconciliation
     if (dto.verifyLedgerConsistency !== false) {
-      const balances = await this.prisma.inventoryBalance.findMany();
+      const balances = await this.prisma.inventoryBalance.findMany({
+        select: { id: true, usableQty: true, reservedQty: true },
+      });
 
       for (const balance of balances) {
         const usable = Number(balance.usableQty);
@@ -511,15 +513,11 @@ export class BackupsService {
       projects,
       categories,
       products,
-      units,
       locations,
       balances,
       transactions,
-      entries,
       requests,
-      requestLines,
       shipments,
-      shipmentLines,
       productionRuns,
       departments,
       issues,
@@ -543,15 +541,11 @@ export class BackupsService {
       this.prisma.project.findMany(),
       this.prisma.category.findMany(),
       this.prisma.product.findMany({ include: { units: true, attributes: true, versions: true } }),
-      this.prisma.productUnit.findMany(),
       this.prisma.stockLocation.findMany(),
       this.prisma.inventoryBalance.findMany(),
       this.prisma.ledgerTransaction.findMany({ include: { entries: true }, orderBy: { postedAt: 'desc' }, take: 10000 }),
-      this.prisma.ledgerEntry.findMany({ take: 20000 }),
       this.prisma.stockRequest.findMany({ include: { lines: true }, orderBy: { createdAt: 'desc' }, take: 5000 }),
-      this.prisma.stockRequestLine.findMany({ take: 10000 }),
       this.prisma.shipment.findMany({ include: { lines: true }, orderBy: { createdAt: 'desc' }, take: 5000 }),
-      this.prisma.shipmentLine.findMany({ take: 10000 }),
       this.prisma.productionRun.findMany({ include: { inputs: true, outputs: true }, orderBy: { createdAt: 'desc' }, take: 5000 }),
       this.prisma.department.findMany(),
       this.prisma.departmentIssue.findMany({ orderBy: { createdAt: 'desc' }, take: 5000 }),
@@ -560,15 +554,23 @@ export class BackupsService {
       this.prisma.systemSetting.findMany(),
     ]);
 
+    // Derive flat child arrays from already-fetched nested records (avoids 4 duplicate full-table queries)
+    const units = products.flatMap((p: any) => p.units || []);
+    const entries = transactions.flatMap((t: any) => t.entries || []);
+    const requestLines = requests.flatMap((r: any) => r.lines || []);
+    const shipmentLines = shipments.flatMap((s: any) => s.lines || []);
+
     const sanitizedSystemSettings = systemSettings.map((setting) => {
-      if (setting.key === 'ai_openrouter_settings' && setting.valueJson && typeof setting.valueJson === 'object') {
+      if (setting.valueJson && typeof setting.valueJson === 'object' && !Array.isArray(setting.valueJson)) {
         const cleaned = { ...(setting.valueJson as Record<string, unknown>) };
+        let modified = false;
         for (const prop of Object.keys(cleaned)) {
           if (/apiKey|keyMasked|encrypted|secret|password|token/i.test(prop)) {
             delete cleaned[prop];
+            modified = true;
           }
         }
-        return { ...setting, valueJson: cleaned };
+        return modified ? { ...setting, valueJson: cleaned } : setting;
       }
       return setting;
     });
@@ -638,7 +640,7 @@ export class BackupsService {
     }
 
     return {
-      jsonString: JSON.stringify(dump, null, 2),
+      jsonString: JSON.stringify(dump),
       filename: `labco_database_dump_${dateStr}.json`,
       counts: dump.metadata.recordCounts,
       data: dump.data,

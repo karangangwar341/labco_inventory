@@ -64,12 +64,21 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
   }, [user]);
 
   useEffect(() => {
-    const initialFetchId = window.setTimeout(() => void fetchTelemetry(), 0);
-    const intervalId = window.setInterval(() => void fetchTelemetry(), 45_000);
+    const initialFetchId = window.setTimeout(() => {
+      if (!document.hidden) void fetchTelemetry();
+    }, 0);
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) void fetchTelemetry();
+    }, 45_000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) void fetchTelemetry();
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.clearTimeout(initialFetchId);
       window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [fetchTelemetry]);
 
@@ -160,10 +169,10 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
             <Link
               key={item.href}
               href={item.href}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-all duration-150 ${
+              className={`px-3.5 py-2 text-[13px] font-medium rounded-lg transition-all duration-150 whitespace-nowrap ${
                 isSubActive
-                  ? 'bg-white text-blue-700 shadow-2xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                  ? 'bg-white text-blue-700 shadow-xs font-semibold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
               }`}
             >
               {item.label}
@@ -185,16 +194,16 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
         {/* Low-Stock Threshold Permanent Badge Reminder */}
         {lowStockCount > 0 && (
           <Link
-            href={role === 'PROJECT_ADMIN' ? '/' : '/inventory?filter=LOW_STOCK'}
-            className="group flex max-w-[7rem] items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-700 shadow-2xs transition-colors hover:bg-rose-100 sm:max-w-none sm:gap-1.5 sm:px-2.5 sm:text-[11px]"
-            title={`${lowStockCount} item${lowStockCount > 1 ? 's' : ''} below minimum stock threshold! Click to view in inventory.`}
+            href={role === 'PROJECT_ADMIN' ? '/reports?type=STOCK_BALANCE' : '/inventory?filter=LOW_STOCK'}
+            className="group flex max-w-[7rem] items-center gap-1 rounded-full border border-rose-200/90 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700 shadow-2xs transition-colors hover:bg-rose-100 sm:max-w-none sm:gap-1.5 sm:px-3 sm:text-xs"
+            title={`${lowStockCount} item${lowStockCount > 1 ? 's' : ''} below minimum stock threshold. Click to review.`}
           >
-            <span className="relative flex h-2 w-2">
+            <span className="relative flex h-2 w-2 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-rose-600"></span>
             </span>
             <span className="font-medium tracking-tight sm:hidden">{lowStockCount} low</span>
-            <span className="hidden font-medium tracking-tight sm:inline">⚠️ {lowStockCount} Low Stock</span>
+            <span className="hidden font-semibold tracking-tight sm:inline">{lowStockCount} Low Stock</span>
           </Link>
         )}
 

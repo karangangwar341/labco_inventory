@@ -57,7 +57,7 @@ export async function authenticateUser(req: Request): Promise<AuthenticatedUser>
     throw new UnauthorizedException('Invalid or expired token');
   }
 
-  const deviceId = getDeviceId(req) || payload.deviceId;
+  const deviceId = getDeviceId(req);
   const userAgent = getClientUserAgent(req);
   const ipAddress = getClientIp(req);
 
@@ -79,8 +79,8 @@ export async function authenticateUser(req: Request): Promise<AuthenticatedUser>
     role: user.role,
     status: user.status,
     sessionId: payload.sessionId,
-    warehouseId: user.warehouseId ?? payload.warehouseId ?? null,
-    projectId: user.projectId ?? payload.projectId ?? null,
+    warehouseId: user.warehouseId ?? null,
+    projectId: user.projectId ?? null,
   };
 }
 

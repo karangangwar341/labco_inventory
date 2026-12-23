@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { Select } from './Select';
 
 export interface ColumnDef<T> {
   id: string;
@@ -391,20 +392,22 @@ export function DataTable<T>({
             {pagination?.pageSizeOptions && pagination.pageSizeOptions.length > 0 && (
               <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
                 <span className="text-slate-500">Rows per page:</span>
-                <select
-                  value={pageSize}
+                <Select
+                  size="xs"
+                  searchable={false}
+                  menuMinWidth={76}
+                  wrapperClassName="w-16"
+                  aria-label="Rows per page"
+                  value={String(pageSize)}
                   onChange={(e) => {
                     setPageSize(Number(e.target.value));
                     setCurrentPage(1);
                   }}
-                  className="px-2 py-0.5 rounded border border-slate-200 bg-white text-xs text-slate-700 font-medium focus:outline-none focus:border-blue-600 cursor-pointer"
-                >
-                  {pagination.pageSizeOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                  options={pagination.pageSizeOptions.map((opt) => ({
+                    value: String(opt),
+                    label: String(opt),
+                  }))}
+                />
               </div>
             )}
           </div>

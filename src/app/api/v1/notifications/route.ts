@@ -17,7 +17,11 @@ export async function GET(req: Request) {
           : readParam !== null
             ? readParam === 'false'
             : undefined,
-      limit: limitParam ? Number(limitParam) : undefined,
+      limit: (() => {
+        if (!limitParam) return undefined;
+        const parsed = Number(limitParam);
+        return Number.isFinite(parsed) && parsed > 0 ? Math.min(Math.floor(parsed), 200) : undefined;
+      })(),
     };
 
     const data = await container.notificationsService.getNotifications(user, query);

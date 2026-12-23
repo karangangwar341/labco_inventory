@@ -241,6 +241,15 @@ export class CategoriesService {
       });
     }
 
+    if (this.categoriesCache.size >= 100) {
+      for (const [k, entry] of this.categoriesCache) {
+        if (entry.expiresAt <= now) this.categoriesCache.delete(k);
+      }
+      if (this.categoriesCache.size >= 100) {
+        const oldestKey = this.categoriesCache.keys().next().value;
+        if (oldestKey !== undefined) this.categoriesCache.delete(oldestKey);
+      }
+    }
     this.categoriesCache.set(cacheKey, { data: categories, expiresAt: now + 45_000 });
     return categories;
   }

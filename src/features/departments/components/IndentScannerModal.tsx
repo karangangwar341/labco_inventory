@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Select } from '@/components/ui/Select';
 import { FilterableProductSelect } from '@/components/ui/FilterableProductSelect';
 import { CatalogProduct } from '@/features/catalog/catalog.types';
 import type { StockBalanceDto } from '@/types/api';
@@ -429,10 +430,11 @@ export function IndentScannerModal({
                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   Default Department (Set All Rows)
                 </label>
-                <select
+                <Select
+                  size="sm"
                   value={headerDeptId}
                   onChange={(e) => applyDefaultDepartmentToAll(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-blue-500 focus:outline-none"
+                  className="font-medium"
                 >
                   <option value="">-- Pick Department --</option>
                   {departments.map((d) => (
@@ -440,7 +442,7 @@ export function IndentScannerModal({
                       {d.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             </div>
           </div>
@@ -552,14 +554,15 @@ export function IndentScannerModal({
                           )}
                         </td>
                         <td className="min-w-0 px-2 py-2.5 align-top space-y-1">
-                          <select
+                          <Select
+                            size="sm"
                             value={row.departmentId}
                             onChange={(e) => updateRow(row.rowKey, { departmentId: e.target.value })}
-                            className={`w-full truncate rounded-lg border px-2 py-1.5 text-xs bg-white focus:border-blue-500 focus:outline-none ${
+                            className={
                               row.included && row.productId && !row.departmentId
                                 ? 'border-amber-400 bg-amber-50'
-                                : 'border-slate-300'
-                            }`}
+                                : ''
+                            }
                           >
                             <option value="">-- Dept --</option>
                             {departments.map((d) => (
@@ -567,7 +570,7 @@ export function IndentScannerModal({
                                 {d.name}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                           {row.departmentNameRaw && !row.departmentId && (
                             <span className="block text-[10px] text-amber-700 truncate">
                               Slip: {row.departmentNameRaw}
@@ -610,18 +613,18 @@ export function IndentScannerModal({
                           )}
                         </td>
                         <td className="px-2 py-2.5 align-top">
-                          <select
+                          <Select
+                            size="sm"
                             value={row.unitId}
                             disabled={!selectedProd}
                             onChange={(e) => updateRow(row.rowKey, { unitId: e.target.value })}
-                            className="w-full truncate rounded-lg border border-slate-300 bg-white px-1.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none disabled:bg-slate-100"
                           >
                             {activeUnits.map((u) => (
                               <option key={u.id} value={u.id}>
                                 {u.unitName}
                               </option>
                             ))}
-                          </select>
+                          </Select>
                         </td>
                         <td className="px-2 py-2.5 align-top">
                           <input
@@ -700,16 +703,16 @@ export function IndentScannerModal({
                       emptyText="No matching products"
                     />
 
-                    <select
+                    <Select
+                      size="sm"
                       value={row.departmentId}
                       onChange={(e) => updateRow(row.rowKey, { departmentId: e.target.value })}
-                      className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
                     >
                       <option value="">-- Pick Department --</option>
                       {departments.map((d) => (
                         <option key={d.id} value={d.id}>{d.name}</option>
                       ))}
-                    </select>
+                    </Select>
 
                     <div className="grid grid-cols-3 gap-2">
                       <div>
@@ -738,16 +741,16 @@ export function IndentScannerModal({
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-500 mb-0.5">Unit</label>
-                        <select
+                        <Select
+                          size="sm"
                           value={row.unitId}
                           disabled={!selectedProd}
                           onChange={(e) => updateRow(row.rowKey, { unitId: e.target.value })}
-                          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs disabled:bg-slate-100"
                         >
                           {activeUnits.map((u) => (
                             <option key={u.id} value={u.id}>{u.unitName}</option>
                           ))}
-                        </select>
+                        </Select>
                       </div>
                     </div>
                   </div>

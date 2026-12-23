@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Select } from '@/components/ui/Select';
 import { administrationService } from '../administration.service';
 import { queryKeys } from '@/lib/query/query-keys';
 
@@ -108,10 +109,10 @@ export function BulkProjectsModal({ isOpen, onClose }: BulkProjectsModalProps) {
             <label className="text-xs font-semibold text-slate-700">
               Optional: Assign Default Warehouse to all created projects:
             </label>
-            <select
+            <Select
+              size="sm"
               value={selectedWarehouseId}
               onChange={(e) => setSelectedWarehouseId(e.target.value)}
-              className="w-full text-xs rounded border-slate-300 py-1.5 px-3 bg-white font-medium text-slate-800"
             >
               <option value="">No immediate warehouse linkage (assign later)</option>
               {warehouses.map((wh) => (
@@ -119,7 +120,7 @@ export function BulkProjectsModal({ isOpen, onClose }: BulkProjectsModalProps) {
                   {wh.name} {wh.locationDescription ? `(${wh.locationDescription})` : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

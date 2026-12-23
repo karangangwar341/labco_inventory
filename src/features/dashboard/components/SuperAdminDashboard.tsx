@@ -101,28 +101,84 @@ export function SuperAdminDashboard() {
     <div className="space-y-6">
       <PageHeader
         title="Operations Overview"
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/inventory?mode=edit">
-              <Button variant="secondary">
-                Initial Stock &amp; Direct Edit
-              </Button>
-            </Link>
-            <Link href="/approvals">
-              <Button variant="primary">
-                <span className="flex items-center gap-2">
-                  <span>Review Approvals Queue</span>
-                  {queue.length > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-white/20 text-white">
-                      {queue.length}
-                    </span>
-                  )}
-                </span>
-              </Button>
-            </Link>
-          </div>
-        }
+        description="Review pending work and jump straight into daily tasks."
       />
+
+      {/* Primary Action Hierarchy */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <Link
+          href="/approvals"
+          className="group flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20 hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold leading-tight truncate">Review Approvals</div>
+              <div className="text-xs text-blue-100 mt-0.5 truncate">
+                {queue.length > 0 ? `${queue.length} waiting` : 'All caught up'}
+              </div>
+            </div>
+          </div>
+          {queue.length > 0 ? (
+            <span className="px-2 py-0.5 rounded-full bg-white text-blue-700 text-xs font-bold font-mono shrink-0">
+              {queue.length}
+            </span>
+          ) : (
+            <svg className="w-4 h-4 text-blue-200 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          )}
+        </Link>
+
+        <Link
+          href="/inventory?mode=edit"
+          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Edit Stock</div>
+            <div className="text-xs text-slate-500 mt-0.5 truncate">Direct count &amp; setup</div>
+          </div>
+        </Link>
+
+        <Link
+          href="/requests/new"
+          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">New Transfer</div>
+            <div className="text-xs text-slate-500 mt-0.5 truncate">Stock in, out or move</div>
+          </div>
+        </Link>
+
+        <Link
+          href="/reports"
+          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        >
+          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">View Reports</div>
+            <div className="text-xs text-slate-500 mt-0.5 truncate">Ledger &amp; exports</div>
+          </div>
+        </Link>
+      </div>
 
       {backupSummary?.persistentAlertActive && (
         <AlertNotice
@@ -145,7 +201,7 @@ export function SuperAdminDashboard() {
       )}
 
       {/* Metric Stat Cards Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {/* Pending Approvals Card */}
         <Link href="/approvals" className="saas-card-interactive block p-2.5 sm:p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2">
           <div className="flex items-center justify-between text-slate-500 text-[10px] sm:text-xs font-medium">

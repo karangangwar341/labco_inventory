@@ -92,7 +92,12 @@ export function FilterableProductSelect({
       setIsOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     const handleScrollOrResize = () => updatePosition();
 
@@ -157,6 +162,7 @@ export function FilterableProductSelect({
         createPortal(
           <div
             ref={menuRef}
+            data-portal-popover="true"
             style={{ top: menuPos.top, left: menuPos.left, width: menuPos.width }}
             className="fixed z-[9999] rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
           >

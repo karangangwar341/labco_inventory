@@ -13,6 +13,7 @@ import { StatusLabel } from '../../../components/data-display/StatusLabel';
 import { Card, CardContent } from '../../../components/ui/Card';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { DataTable, ColumnDef } from '../../../components/ui/DataTable';
+import { Select } from '../../../components/ui/Select';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { queryKeys } from '../../../lib/query/query-keys';
 import { useAuth } from '../../auth/auth.store';
@@ -23,6 +24,7 @@ import {
   isDateInRange,
   getDateRangeFromFilter,
 } from '../../../components/data-display/DateQuickFilterBar';
+import { FilterToolbar, ActiveFilterChip } from '../../../components/data-display/FilterToolbar';
 
 type StatusFilter = 'ALL' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'DRAFT';
 type RequestTypeFilter = 'ALL' | 'STOCK_IN' | 'STOCK_OUT' | 'TRANSFER' | 'ADJUSTMENT';
@@ -492,7 +494,7 @@ export function RequestsList() {
         },
       },
     ],
-    [],
+    [user?.role],
   );
 
   return (
@@ -611,214 +613,165 @@ export function RequestsList() {
         </div>
       </div>
 
-      {/* Primary Status & Filter Controls */}
-      <Card className="border border-slate-200/80 shadow-xs">
-        <CardContent className="p-4 space-y-3.5">
-          {/* Row 1: Status Tabs + Search Input + Reset Button */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            {/* Status Tabs */}
-            <div
-              className="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none pb-1 md:pb-0"
-              role="tablist"
-              aria-label="Filter requests by status"
-            >
-              {(
-                [
-                  ['ALL', 'All Requests', counts.all],
-                  ['PENDING_APPROVAL', 'Waiting Approval', counts.pending],
-                  ['APPROVED', 'Approved & Completed', counts.approved],
-                  ['DRAFT', 'Drafts', counts.drafts],
-                  ['REJECTED', 'Rejected', counts.rejected],
-                ] as const
-              ).map(([value, label, count]) => {
-                const isSelected = statusFilter === value;
-                return (
-                  <button
-                    key={value}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setStatusFilter(value)}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs rounded-lg shrink-0 whitespace-nowrap transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 cursor-pointer ${
-                      isSelected
-                        ? 'bg-blue-50 text-blue-700 font-semibold shadow-2xs border border-blue-200/90'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-medium ${
-                        isSelected ? 'bg-blue-600 text-white' : 'bg-slate-200/80 text-slate-700'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Universal Search Bar, Mobile Filter Toggle & Reset Filter */}
-            <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-              <div className="relative flex-1 md:w-64 lg:w-72">
-                <input
-                  type="text"
-                  placeholder="Search ref, item, project..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-7 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-lg text-xs text-slate-900 placeholder-slate-400 shadow-2xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-all"
-                />
-                <svg
-                  className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                </svg>
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                    aria-label="Clear search"
-                  >
-                    ✕
-                  </button>
-                )}
-              </div>
-
+      {/* Primary Status Tabs & Minimalist Filter Toolbar */}
+      <div className="space-y-3">
+        {/* Row 1: Clean Underline Status Tabs */}
+        <div
+          className="flex items-center gap-1 border-b border-slate-200 overflow-x-auto whitespace-nowrap scrollbar-none"
+          role="tablist"
+          aria-label="Filter requests by status"
+        >
+          {(
+            [
+              ['ALL', 'All Requests', counts.all],
+              ['PENDING_APPROVAL', 'Waiting Approval', counts.pending],
+              ['APPROVED', 'Approved & Completed', counts.approved],
+              ['DRAFT', 'Drafts', counts.drafts],
+              ['REJECTED', 'Rejected', counts.rejected],
+            ] as const
+          ).map(([value, label, count]) => {
+            const isSelected = statusFilter === value;
+            return (
               <button
+                key={value}
                 type="button"
-                onClick={() => setShowMobileFilters(!showMobileFilters)}
-                className={`sm:hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 shrink-0 transition-colors ${
-                  activeFilterCount > 0 || showMobileFilters
-                    ? 'bg-blue-50 border-blue-300 text-blue-700'
-                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setStatusFilter(value)}
+                className={`inline-flex items-center gap-2 px-3 pb-2.5 pt-1 text-xs font-medium border-b-2 -mb-px shrink-0 whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-t-md cursor-pointer ${
+                  isSelected
+                    ? 'border-blue-600 text-blue-600 font-semibold'
+                    : 'border-transparent text-slate-500 hover:text-slate-900 hover:border-slate-300'
                 }`}
               >
-                <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                </svg>
-                <span>Filters</span>
-                {activeFilterCount > 0 && (
-                  <span className="w-4 h-4 rounded-full bg-blue-600 text-[10px] text-white flex items-center justify-center font-bold">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors shrink-0 font-medium cursor-pointer"
-                  title="Reset all active filters"
+                <span>{label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono font-semibold ${
+                    isSelected ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-600'
+                  }`}
                 >
-                  <span>Reset</span>
-                  <span className="text-[10px]">✕</span>
-                </button>
-              )}
-            </div>
-          </div>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-          {/* Collapsible Secondary Filters on Mobile, visible on sm+ */}
-          <div className={`${showMobileFilters ? 'space-y-2.5' : 'hidden'} sm:block sm:space-y-3 pt-1 sm:pt-0`}>
-            {/* Row 2: Type Filter Pills & Location Scope Dropdowns */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
-              {/* Request Type Segmented Pills */}
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80 text-xs shrink-0 overflow-x-auto whitespace-nowrap scrollbar-none">
-                {(
-                  [
-                    ['ALL', 'All Types'],
-                    ['STOCK_IN', 'Stock In'],
-                    ['STOCK_OUT', 'Stock Out'],
-                    ['TRANSFER', 'Transfer'],
-                    ['ADJUSTMENT', 'Adjustment'],
-                  ] as const
-                ).map(([value, label]) => {
-                  const isSelected = typeFilter === value;
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setTypeFilter(value)}
-                      className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-md text-xs font-medium shrink-0 whitespace-nowrap transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-white text-blue-700 shadow-2xs font-semibold'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Scope Dropdowns (Project & Warehouse) */}
-              <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2.5 w-full sm:w-auto">
-                {/* Project Filter */}
-                {(isSuperAdmin || isStoreAdmin) && projects.length > 0 && (
-                  <div className="relative flex-1 sm:flex-initial">
-                    <select
-                      value={selectedProjectId}
-                      onChange={(e) => setSelectedProjectId(e.target.value)}
-                      aria-label="Filter by project"
-                      className="w-full sm:w-48 appearance-none pl-2.5 pr-7 py-1 sm:py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs cursor-pointer hover:border-slate-300 transition-colors"
-                    >
-                      <option value="">All Projects</option>
-                      {projects.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                    <svg className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                )}
-
-                {/* Warehouse Filter */}
-                {warehouses.length > 0 && (
-                  <div className="relative flex-1 sm:flex-initial">
-                    <select
-                      value={selectedWarehouseId}
-                      onChange={(e) => setSelectedWarehouseId(e.target.value)}
-                      aria-label="Filter by warehouse"
-                      className="w-full sm:w-48 appearance-none pl-2.5 pr-7 py-1 sm:py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 shadow-2xs cursor-pointer hover:border-slate-300 transition-colors"
-                    >
-                      <option value="">All Warehouses</option>
-                      {warehouses.map((w) => (
-                        <option key={w.id} value={w.id}>
-                          {w.name}
-                        </option>
-                      ))}
-                    </select>
-                    <svg className="w-3.5 h-3.5 text-slate-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Row 3: Date Quick Filter Bar */}
-            <div className="border-t border-slate-100 pt-2 overflow-x-auto whitespace-nowrap scrollbar-none">
-              <DateQuickFilterBar
-                activeFilter={dateFilter}
-                onFilterChange={setDateFilter}
-                customStart={customStart}
-                customEnd={customEnd}
-                onCustomStartChange={setCustomStart}
-                onCustomEndChange={setCustomEnd}
-                totalOlderCount={olderRequestsCount}
-                onViewAll={() => setDateFilter('ALL')}
+        {/* Row 2: Compact Search + Date Popover + Filters Popover + Conditional Chips */}
+        <FilterToolbar
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search ref, item, project..."
+          hasActiveFilters={hasActiveFilters}
+          onResetAll={resetFilters}
+          activeFilterCount={
+            (typeFilter !== 'ALL' ? 1 : 0) +
+            (selectedProjectId ? 1 : 0) +
+            (selectedWarehouseId ? 1 : 0)
+          }
+          dateControl={
+            <DateQuickFilterBar
+              activeFilter={dateFilter}
+              onFilterChange={setDateFilter}
+              customStart={customStart}
+              customEnd={customEnd}
+              onCustomStartChange={setCustomStart}
+              onCustomEndChange={setCustomEnd}
+              totalOlderCount={olderRequestsCount}
+              onViewAll={() => setDateFilter('ALL')}
+            />
+          }
+          filtersContent={
+            <>
+              <Select
+                label="Request Type"
+                size="sm"
+                searchable={false}
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as RequestTypeFilter)}
+                options={[
+                  { value: 'ALL', label: 'All Types' },
+                  { value: 'STOCK_IN', label: 'Stock In' },
+                  { value: 'STOCK_OUT', label: 'Stock Out' },
+                  { value: 'TRANSFER', label: 'Transfer' },
+                  { value: 'ADJUSTMENT', label: 'Adjustment' },
+                ]}
               />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+
+              {(isSuperAdmin || isStoreAdmin) && projects.length > 0 && (
+                <Select
+                  label="Project"
+                  size="sm"
+                  value={selectedProjectId}
+                  onChange={(e) => setSelectedProjectId(e.target.value)}
+                  aria-label="Filter by project"
+                >
+                  <option value="">All Projects</option>
+                  {projects.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+
+              {warehouses.length > 0 && (
+                <Select
+                  label="Warehouse"
+                  size="sm"
+                  value={selectedWarehouseId}
+                  onChange={(e) => setSelectedWarehouseId(e.target.value)}
+                  aria-label="Filter by warehouse"
+                >
+                  <option value="">All Warehouses</option>
+                  {warehouses.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </>
+          }
+          chips={(() => {
+            const list: ActiveFilterChip[] = [];
+            if (typeFilter !== 'ALL') {
+              const typeLabels: Record<RequestTypeFilter, string> = {
+                ALL: 'All',
+                STOCK_IN: 'Stock In',
+                STOCK_OUT: 'Stock Out',
+                TRANSFER: 'Transfer',
+                ADJUSTMENT: 'Adjustment',
+              };
+              list.push({
+                key: 'type',
+                label: 'Type',
+                value: typeLabels[typeFilter],
+                onRemove: () => setTypeFilter('ALL'),
+              });
+            }
+            if (selectedProjectId) {
+              const name = projects.find((p) => p.id === selectedProjectId)?.name ?? 'Selected';
+              list.push({
+                key: 'project',
+                label: 'Project',
+                value: name,
+                onRemove: () => setSelectedProjectId(''),
+              });
+            }
+            if (selectedWarehouseId) {
+              const name = warehouses.find((w) => w.id === selectedWarehouseId)?.name ?? 'Selected';
+              list.push({
+                key: 'warehouse',
+                label: 'Warehouse',
+                value: name,
+                onRemove: () => setSelectedWarehouseId(''),
+              });
+            }
+            return list;
+          })()}
+        />
+      </div>
 
       {/* Main Request Data Table */}
       {error ? (

@@ -192,8 +192,10 @@ export class ShipmentsService {
 
     // Access authorization check on destination
     if (user.role === UserRole.PROJECT_ADMIN) {
-      const dbUser = await this.prisma.user.findUnique({ where: { id: user.id } });
-      if (shipment.destinationLocation.projectId !== dbUser?.projectId) {
+      const projectId = user.projectId !== undefined
+        ? user.projectId
+        : (await this.prisma.user.findUnique({ where: { id: user.id }, select: { projectId: true } }))?.projectId;
+      if (!projectId || shipment.destinationLocation.projectId !== projectId) {
         throw new ForbiddenException('Cannot receive shipment for another project');
       }
     } else if (user.role === UserRole.STORE_ADMIN) {

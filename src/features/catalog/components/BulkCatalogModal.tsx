@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import * as XLSX from 'xlsx';
+import type * as XLSXType from 'xlsx';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -191,6 +191,7 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
 
     try {
       const buffer = await file.arrayBuffer();
+      const XLSX: typeof XLSXType = await import('xlsx');
       const wb = XLSX.read(buffer, { type: 'array' });
       const firstSheet = wb.Sheets[wb.SheetNames[0]];
       const rawData = XLSX.utils.sheet_to_json<Record<string, any>>(firstSheet);
@@ -251,8 +252,9 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
   };
 
   // Download Sample Template
-  const handleDownloadSample = () => {
-    const headers = [
+  const handleDownloadSample = async () => {
+    try {
+      const headers = [
       'productName',
       'category',
       'subcategory',
@@ -303,11 +305,15 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
       ],
     ];
 
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
-    ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length + 4, 18) }));
-    XLSX.utils.book_append_sheet(wb, ws, 'ProductsTemplate');
-    XLSX.writeFile(wb, 'bulk_products_template.xlsx');
+      const XLSX: typeof XLSXType = await import('xlsx');
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...sampleRows]);
+      ws['!cols'] = headers.map((h) => ({ wch: Math.max(h.length + 4, 18) }));
+      XLSX.utils.book_append_sheet(wb, ws, 'ProductsTemplate');
+      XLSX.writeFile(wb, 'bulk_products_template.xlsx');
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Failed to generate Excel template.');
+    }
   };
 
   // Submit Bulk Products
@@ -469,17 +475,19 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
           {targetScope === 'PROJECT' && isSuperAdmin && (
             <div className="flex items-center gap-2">
               <span className="font-medium text-slate-600">Project:</span>
-              <select
+              <Select
+                size="sm"
+                wrapperClassName="w-48"
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
-                className="text-xs rounded border-slate-300 py-1 px-2.5 font-medium text-slate-800 focus:ring-blue-500 focus:border-blue-500 bg-white"
+                className="font-medium"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           )}
         </div>
@@ -495,10 +503,12 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
               Optionally choose a facility to automatically stock products upon import, or use <strong>warehouseName</strong> &amp; <strong>initialStock</strong> columns in your file.
             </p>
           </div>
-          <select
+          <Select
+            size="sm"
+            wrapperClassName="w-full sm:w-64 shrink-0"
             value={defaultFacilityId}
             onChange={(e) => setDefaultFacilityId(e.target.value)}
-            className="text-xs rounded-md border-emerald-300 py-1.5 px-3 font-medium text-slate-800 focus:ring-emerald-500 focus:border-emerald-500 bg-white shadow-2xs shrink-0"
+            className="border-emerald-300 font-medium"
           >
             <option value="">None (Register Catalog Only)</option>
             {locations.map((loc) => (
@@ -506,7 +516,7 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
                 {loc.name} ({loc.locationType === 'WAREHOUSE' ? 'Warehouse' : 'Project Store'})
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         {/* Tab Selection */}

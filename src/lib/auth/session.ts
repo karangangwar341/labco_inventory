@@ -1,5 +1,7 @@
 /**
- * Cookie-based session utilities supporting secure sessions and auth tokens.
+ * Cookie-based session utilities.
+ * Auth JWTs are strictly stored in server-set HttpOnly cookies and are never
+ * persisted in localStorage or readable from browser JavaScript.
  */
 
 export function getOrCreateDeviceId(): string {
@@ -16,27 +18,32 @@ export function getOrCreateDeviceId(): string {
 }
 
 export function getSessionToken(): string | null {
-  if (typeof document === 'undefined') return null;
-  const match = document.cookie.match(new RegExp('(^| )session_token=([^;]+)'));
-  if (match) return match[2];
-  // Fallback for development if cookie is not yet set
-  return localStorage.getItem('session_token');
+  // HttpOnly session cookie is sent automatically via credentials: 'include'.
+  // Never read auth tokens from localStorage or document.cookie.
+  return null;
 }
 
-export function setSessionToken(token: string): void {
-  if (typeof document !== 'undefined') {
-    // 30-day extended expiration matching session duration
-    const maxAge = 30 * 24 * 60 * 60;
-    const isSecure = window.location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `session_token=${token}; path=/; max-age=${maxAge}; SameSite=Lax${isSecure}`;
-    localStorage.setItem('session_token', token);
+export function setSessionToken(_token: string): void {
+  // Intentionally a no-op: the server sets the HttpOnly session_token cookie.
+  // Clear any legacy localStorage token left from older builds.
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem('session_token');
+    } catch {
+      // Ignore storage errors
+    }
   }
 }
 
 export function clearSessionToken(): void {
   if (typeof document !== 'undefined') {
-    document.cookie = 'session_token=; path=/; max-age=0; SameSite=Lax';
-    localStorage.removeItem('session_token');
-    localStorage.removeItem('user_session');
+    const isSecure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `session_token=; path=/; max-age=0; SameSite=Lax${isSecure}`;
+    try {
+      localStorage.removeItem('session_token');
+      localStorage.removeItem('user_session');
+    } catch {
+      // Ignore storage errors
+    }
   }
 }

@@ -17,6 +17,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { DatePicker } from '@/components/ui/DatePicker';
 import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { Textarea } from '@/components/ui/Textarea';
@@ -485,10 +486,12 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
 
         <div className="flex flex-wrap items-center gap-2.5">
           {isSuperAdmin && !propProjectId && (
-            <select
+            <Select
+              size="sm"
+              wrapperClassName="w-56"
               value={selectedProjectId}
               onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-purple-200 bg-purple-50/60 text-purple-900 font-medium focus:outline-hidden focus:ring-2 focus:ring-purple-500/20"
+              className="border-purple-200 bg-purple-50/60 text-purple-900 font-medium"
             >
               <option value="ALL">🏢 All Project Organizations</option>
               {projects.map((c) => (
@@ -496,7 +499,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
 
           <div className="relative w-64">
@@ -523,15 +526,16 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
           </div>
 
           {activeTab === 'STAFF' && (
-            <select
+            <Select
+              size="sm"
+              wrapperClassName="w-36"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
             >
               <option value="ALL">All Statuses</option>
               <option value="ACTIVE">Active Only</option>
               <option value="DISABLED">Disabled Only</option>
-            </select>
+            </Select>
           )}
         </div>
       </div>
@@ -686,20 +690,21 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
 
                     <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
                       <span className="text-slate-500">Per page:</span>
-                      <select
-                        value={staffPageSize}
+                      <Select
+                        size="xs"
+                        searchable={false}
+                        menuMinWidth={76}
+                        wrapperClassName="w-16"
+                        value={String(staffPageSize)}
                         onChange={(e) => {
                           setStaffPageSize(Number(e.target.value));
                           setStaffCurrentPage(1);
                         }}
-                        className="px-2 py-0.5 rounded border border-slate-200 bg-white text-xs text-slate-700 font-medium focus:outline-none focus:border-blue-600 cursor-pointer"
-                      >
-                        {[6, 9, 18, 36].map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        options={[6, 9, 18, 36].map((opt) => ({
+                          value: String(opt),
+                          label: String(opt),
+                        }))}
+                      />
                     </div>
                   </div>
 
@@ -829,20 +834,21 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
 
                     <div className="flex items-center gap-1.5 pl-3 border-l border-slate-200">
                       <span className="text-slate-500">Rows per page:</span>
-                      <select
-                        value={logsPageSize}
+                      <Select
+                        size="xs"
+                        searchable={false}
+                        menuMinWidth={76}
+                        wrapperClassName="w-16"
+                        value={String(logsPageSize)}
                         onChange={(e) => {
                           setLogsPageSize(Number(e.target.value));
                           setLogsCurrentPage(1);
                         }}
-                        className="px-2 py-0.5 rounded border border-slate-200 bg-white text-xs text-slate-700 font-medium focus:outline-none focus:border-blue-600 cursor-pointer"
-                      >
-                        {[10, 25, 50, 100].map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        options={[10, 25, 50, 100].map((opt) => ({
+                          value: String(opt),
+                          label: String(opt),
+                        }))}
+                      />
                     </div>
                   </div>
 
@@ -914,11 +920,11 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Project Organization <span className="text-rose-500">*</span>
               </label>
-              <select
+              <Select
                 value={modalProjectId}
                 onChange={(e) => setModalProjectId(e.target.value)}
                 required
-                className="w-full text-xs px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20"
+                placeholder="-- Select Project Organization --"
               >
                 <option value="">-- Select Project Organization --</option>
                 {projects.map((c) => (
@@ -926,7 +932,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               <span className="text-[10px] text-slate-400 mt-1 block">
                 Assign this workforce profile to a project facility
               </span>
@@ -1044,17 +1050,13 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Work Date <span className="text-rose-500">*</span>
-              </label>
-              <Input
-                type="date"
+              <DatePicker
+                label="Work Date"
                 value={logDate}
-                onChange={(e) => setLogDate(e.target.value)}
+                onChange={setLogDate}
                 required
+                placeholder="Select work date"
               />
-            </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">Shift</label>

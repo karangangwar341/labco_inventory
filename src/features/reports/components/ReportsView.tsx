@@ -1,12 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { PageHeader } from '../../../components/layout/PageHeader';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../../../components/ui/Card';
 import { Select } from '../../../components/ui/Select';
+import { DatePicker } from '../../../components/ui/DatePicker';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -302,7 +304,14 @@ function formatCellValue(
 
 export function ReportsView() {
   const { user } = useAuth();
-  const [reportType, setReportType] = useState<ReportType>('INVENTORY_LEDGER');
+  const searchParams = useSearchParams();
+  const [reportType, setReportType] = useState<ReportType>(() => {
+    const param = searchParams.get('type') as ReportType | null;
+    if (param && REPORT_OPTIONS.some((o) => o.type === param)) {
+      return param;
+    }
+    return 'INVENTORY_LEDGER';
+  });
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [productId, setProductId] = useState('');
@@ -812,26 +821,21 @@ export function ReportsView() {
                 </div>
               </div>
 
-              <div className="space-y-1.5 w-full">
-                <label className="text-xs font-medium text-slate-700 block">From Date</label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 shadow-2xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
-                />
-              </div>
+              <DatePicker
+                label="From Date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={setStartDate}
+                placeholder="Start date"
+              />
 
-              <div className="space-y-1.5 w-full">
-                <label className="text-xs font-medium text-slate-700 block">To Date</label>
-                <input
-                  type="date"
-                  value={endDate}
-                  min={startDate || undefined}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-900 shadow-2xs focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15"
-                />
-              </div>
+              <DatePicker
+                label="To Date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={setEndDate}
+                placeholder="End date"
+              />
 
               <Select
                 label="Product Scope"

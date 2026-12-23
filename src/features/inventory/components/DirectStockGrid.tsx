@@ -7,6 +7,7 @@ import { queryKeys } from '@/lib/query/query-keys';
 import { invalidation } from '@/lib/query/invalidation';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { Select } from '@/components/ui/Select';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { EmptyState } from '@/components/feedback/EmptyState';
@@ -605,10 +606,10 @@ export function DirectStockGrid({
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">
               Category
             </label>
-            <select
+            <Select
+              size="sm"
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full min-h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600"
             >
               <option value="ALL">All Categories ({availableCategories.length})</option>
               {availableCategories.map((c) => (
@@ -616,7 +617,7 @@ export function DirectStockGrid({
                   {c}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="md:col-span-5">
             <label className="block text-[11px] font-semibold text-slate-600 mb-1">

@@ -13,7 +13,7 @@ interface AppSidebarProps {
 }
 
 function renderIcon(iconName: NavIconName, isActive: boolean) {
-  const cls = `w-4 h-4 shrink-0 transition-colors duration-150 ${
+  const cls = `w-[18px] h-[18px] shrink-0 transition-colors duration-150 ${
     isActive ? 'text-blue-400' : 'text-slate-400 group-hover:text-slate-200'
   }`;
 
@@ -85,13 +85,22 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
     (domain) => !domain.roles || (role && domain.roles.includes(role))
   );
 
+  const primaryAction =
+    role === 'SUPER_ADMIN'
+      ? { href: '/approvals', label: 'Review Approvals' }
+      : role === 'PROJECT_ADMIN'
+        ? { href: '/departments?tab=ISSUES', label: 'Issue to Dept' }
+        : role === 'STORE_ADMIN'
+          ? { href: '/requests/new?type=STOCK_OUT', label: 'New Stock Out' }
+          : null;
+
   const desktopSidebarContent = (
-    <div className="w-[230px] h-full flex flex-col justify-between bg-slate-950 text-slate-100 select-none border-r border-slate-800/80 shadow-sm">
+    <div className="w-[248px] h-full flex flex-col justify-between bg-slate-950 text-slate-100 select-none border-r border-slate-800/80 shadow-sm">
       {/* Brand Header */}
       <div>
-        <div className="h-16 px-3 flex items-center justify-between border-b border-slate-800/80 bg-slate-950">
-          <Link href="/" className="flex items-center gap-2 group w-full">
-            <div className="h-9 px-2 py-1 rounded bg-white flex items-center justify-center shadow-xs ring-1 ring-white/20 group-hover:ring-blue-500/40 transition-all duration-150 shrink-0">
+        <div className="h-16 px-4 flex items-center justify-between border-b border-slate-800/80 bg-slate-950">
+          <Link href="/" className="flex items-center gap-2.5 group w-full">
+            <div className="h-9 px-2 py-1 rounded-lg bg-white flex items-center justify-center shadow-xs ring-1 ring-white/20 group-hover:ring-blue-500/40 transition-all duration-150 shrink-0">
               <Image
                 src="/labco-logo.png"
                 alt="Labco Instruments"
@@ -102,18 +111,35 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
               />
             </div>
             <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-1">
-                <span className="font-semibold text-xs text-white tracking-tight leading-none truncate">WMS Console</span>
-              </div>
-              <span className="text-[9px] text-slate-400 font-normal mt-0.5 truncate">Operations &amp; Logistics</span>
+              <span className="font-semibold text-sm text-white tracking-tight leading-none truncate">WMS Console</span>
+              <span className="text-[10px] text-slate-400 font-normal mt-0.5 truncate">Operations &amp; Logistics</span>
             </div>
           </Link>
         </div>
 
+        {/* Always-Visible Primary Action Button */}
+        {primaryAction && (
+          <div className="px-3 pt-4 pb-1">
+            <Link
+              href={primaryAction.href}
+              className="flex items-center justify-center gap-2 w-full px-3.5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white text-sm font-semibold shadow-sm shadow-blue-900/40 transition-all"
+            >
+              <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.25}>
+                {role === 'SUPER_ADMIN' ? (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                ) : (
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                )}
+              </svg>
+              <span className="truncate">{primaryAction.label}</span>
+            </Link>
+          </div>
+        )}
+
         {/* Level 1: Main Domains Navigation */}
         <div className="p-3">
           <div className="px-3 py-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-            Main Navigation
+            Menu
           </div>
           <nav className="space-y-1 mt-1" aria-label="Main Navigation Domains">
             {visibleDomains.map((domain: MainDomain) => {
@@ -124,13 +150,13 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
                   key={domain.id}
                   href={domain.defaultHref}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`group relative flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all duration-150 ${
+                  className={`group relative flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all duration-150 ${
                     isActive
-                      ? 'bg-blue-600/20 text-white font-semibold shadow-xs ring-1 ring-blue-500/30'
+                      ? 'bg-blue-600/20 text-white font-semibold shadow-xs ring-1 ring-blue-500/35'
                       : 'text-slate-300 hover:text-white hover:bg-slate-900/80'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     {renderIcon(domain.iconName, isActive)}
                     <span className="truncate">{domain.label}</span>
                   </div>
@@ -149,14 +175,14 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
       <div className="p-3 border-t border-slate-800/80 bg-slate-950 space-y-2">
         <Link
           href={HELP_NAV_ITEM.href}
-          className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+          className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors ${
             pathname === HELP_NAV_ITEM.href
               ? 'bg-blue-600/20 text-blue-400 font-semibold'
               : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
           }`}
         >
           {renderIcon('help', pathname === HELP_NAV_ITEM.href)}
-          <span className="truncate">How to use system</span>
+          <span className="truncate">Help Guide</span>
         </Link>
 
         {user ? (
@@ -271,14 +297,23 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
         </nav>
       </div>
 
-      <div className="p-3 border-t border-slate-800">
-        <button
-          onClick={logout}
-          className="w-full text-center px-3 py-2 text-xs font-semibold text-rose-400 bg-rose-500/10 rounded-lg hover:bg-rose-500/20"
-        >
-          Sign Out
-        </button>
-      </div>
+        <div className="p-3 border-t border-slate-800 space-y-2">
+          <Link
+            href={HELP_NAV_ITEM.href}
+            onClick={onClose}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-900"
+          >
+            {renderIcon('help', pathname === HELP_NAV_ITEM.href)}
+            <span>Help Guide</span>
+          </Link>
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full text-center px-3 py-2.5 text-sm font-semibold text-rose-400 bg-rose-500/10 rounded-lg hover:bg-rose-500/20"
+          >
+            Sign Out
+          </button>
+        </div>
     </div>
   );
 
@@ -289,7 +324,7 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
       </aside>
 
       {isOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex animate-fadeIn">
+        <div className="lg:hidden fixed inset-0 z-50 flex animate-fade-in">
           <div
             className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity"
             onClick={onClose}

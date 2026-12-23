@@ -1,10 +1,10 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserSessionProfile, LoginCredentials } from './auth.types';
 import { authService } from './auth.service';
-import { getSessionToken, clearSessionToken } from '../../lib/auth/session';
+import { clearSessionToken } from '../../lib/auth/session';
 import { clearPersistedCache } from '../../lib/query/persistence';
 import { UserRole } from '../../types/api';
 import { queryKeys } from '../../lib/query/query-keys';
@@ -25,8 +25,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 function getInitialUser(): UserSessionProfile | null {
   if (typeof window === 'undefined') return null;
-  const token = getSessionToken();
-  if (!token) return null;
   try {
     const raw = localStorage.getItem('user_session');
     if (raw) return JSON.parse(raw) as UserSessionProfile;
@@ -41,54 +39,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserSessionProfile | null>(getInitialUser);
   const [isLoading, setIsLoading] = useState<boolean>(() => {
     if (typeof window === 'undefined') return true;
-    const token = getSessionToken();
-    if (!token) return false;
-    // If token exists and we already have cached session profile, don't stall the UI
-    const cached = getInitialUser();
-    return !cached;
+    // If cached user profile exists, render immediately while revalidating the HttpOnly cookie
+    return !getInitialUser();
   });
   const [sessionReplaced, setSessionReplaced] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
-    const token = getSessionToken();
 
-    if (token) {
-      // Revalidate in background against GET /me as authoritative truth
-      authService
-        .getBootstrap()
-        .then((bootstrap) => {
-          if (!isMounted) return;
-          const profile = bootstrap?.user;
-          if (profile && profile.id) {
-            setUser(profile);
-            queryClient.setQueryData<AppBootstrap>(queryKeys.session.bootstrap(profile.id), bootstrap);
-            try {
-              localStorage.setItem('user_session', JSON.stringify(profile));
-            } catch {
-              // Ignore storage quotas
-            }
-          } else {
-            // Token was invalid or expired
-            clearSessionToken();
-            clearPersistedCache();
-            setUser(null);
+    // Always validate the HttpOnly session cookie against the server on mount
+    authService
+      .getBootstrap()
+      .then((bootstrap) => {
+        if (!isMounted) return;
+        const profile = bootstrap?.user;
+        if (profile && profile.id) {
+          setUser(profile);
+          queryClient.setQueryData<AppBootstrap>(queryKeys.session.bootstrap(profile.id), bootstrap);
+          try {
+            localStorage.setItem('user_session', JSON.stringify(profile));
+          } catch {
+            // Ignore storage quotas
           }
-        })
-        .catch(() => {
-          if (!isMounted) return;
+        } else {
           clearSessionToken();
           clearPersistedCache();
           setUser(null);
-        })
-        .finally(() => {
-          if (isMounted) setIsLoading(false);
-        });
-    } else {
-      Promise.resolve().then(() => {
+        }
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        clearSessionToken();
+        clearPersistedCache();
+        setUser(null);
+      })
+      .finally(() => {
         if (isMounted) setIsLoading(false);
       });
-    }
 
     const handleUnauthorized = (e: Event) => {
       const customEvent = e as CustomEvent<{ isReplaced: boolean; message?: string }>;
@@ -107,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [queryClient]);
 
-  const login = async (credentials: LoginCredentials) => {
+  const login = useCallback(async (credentials: LoginCredentials) => {
     const res = await authService.login(credentials);
     if (res.user) {
       // A new login can belong to another account in the same browser.
@@ -140,9 +127,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Ignore
       }
     }
-  };
+  }, [queryClient]);
 
-  const logout = () => {
+  const logout = useCallback(() => {
     setUser(null);
     clearSessionToken();
     clearPersistedCache();
@@ -152,26 +139,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         new CustomEvent('session_unauthorized', { detail: { isReplaced: false } }),
       );
     }
-  };
+  }, []);
 
-  const dismissSessionReplaced = () => {
+  const dismissSessionReplaced = useCallback(() => {
     setSessionReplaced(false);
     logout();
-  };
+  }, [logout]);
+
+  const contextValue = useMemo(
+    () => ({
+      user,
+      role: user?.role,
+      isAuthenticated: !!user,
+      isLoading,
+      sessionReplaced,
+      login,
+      logout,
+      dismissSessionReplaced,
+    }),
+    [user, isLoading, sessionReplaced, login, logout, dismissSessionReplaced],
+  );
 
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        role: user?.role,
-        isAuthenticated: !!user,
-        isLoading,
-        sessionReplaced,
-        login,
-        logout,
-        dismissSessionReplaced,
-      }}
-    >
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

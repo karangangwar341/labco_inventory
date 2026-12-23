@@ -973,9 +973,14 @@ export class ImportsService {
       csvLines.push(line.join(','));
     }
 
+    const safeBaseName = batch.sourceFilename
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .slice(0, 80) || 'import';
+
     return {
       batchId: batch.id,
-      filename: `errors_${batch.sourceFilename.replace(/\.[^/.]+$/, '')}.csv`,
+      filename: `errors_${safeBaseName}.csv`,
       csvData: csvLines.join('\n'),
       totalErrorRows: errorRows.length,
     };

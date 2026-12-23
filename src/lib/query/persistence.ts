@@ -73,8 +73,13 @@ export function attachQueryCachePersistence(queryClient: QueryClient): () => voi
   };
 
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
-    // Only persist on query success or update
-    if (event.type === 'updated' && event.query.state.status === 'success') {
+    // Only persist when the session bootstrap query succeeds
+    if (
+      event.type === 'updated' &&
+      event.query.state.status === 'success' &&
+      event.query.queryKey[0] === 'session' &&
+      event.query.queryKey[1] === 'bootstrap'
+    ) {
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(saveCache, 600);
     }
