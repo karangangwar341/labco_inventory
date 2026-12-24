@@ -78,7 +78,7 @@ export async function request<T = unknown>(
       });
 
       // Handle 401 Session Replacement or Revocation
-      if (res.status === 401 && typeof window !== 'undefined') {
+      if (res.status === 401 && typeof window !== 'undefined' && !options.skipAuth) {
         const errBody = await res.clone().json().catch(() => ({}));
         const isReplaced =
           errBody.message?.includes('replaced') ||

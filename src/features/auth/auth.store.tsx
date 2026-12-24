@@ -73,6 +73,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         clearSessionToken();
         clearPersistedCache();
         setUser(null);
+        if (typeof window !== 'undefined' && window.location.pathname.startsWith('/login')) {
+          // Clear any stale HttpOnly session_token cookie so /login does not stay in a 401 state
+          void fetch('/api/v1/auth/logout', {
+            method: 'POST',
+            credentials: 'include',
+          }).catch(() => {});
+        }
       })
       .finally(() => {
         if (isMounted) setIsLoading(false);
@@ -80,7 +87,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const handleUnauthorized = (e: Event) => {
       const customEvent = e as CustomEvent<{ isReplaced: boolean; message?: string }>;
-      if (customEvent.detail?.isReplaced) {
+      const isOnLoginPage =
+        typeof window !== 'undefined' && window.location.pathname.startsWith('/login');
+      if (customEvent.detail?.isReplaced && !isOnLoginPage) {
         setSessionReplaced(true);
       }
       clearSessionToken();

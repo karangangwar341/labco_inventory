@@ -19,7 +19,7 @@ export const authService = {
 
   logout: async (): Promise<void> => {
     try {
-      await apiClient.post(endpoints.auth.logout());
+      await apiClient.post(endpoints.auth.logout(), undefined, { skipAuth: true });
     } catch {
       // Backend session revocation attempted; proceeding with project state wipe
     } finally {
