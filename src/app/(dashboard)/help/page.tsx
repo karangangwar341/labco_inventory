@@ -1,7 +1,7 @@
 import { UserGuideView } from '@/features/help/components/UserGuideView';
 
 export const metadata = {
-  title: 'Software Guide & Manual | Labco WMS',
+  title: 'How to Use This System | Labco Operations',
   description: 'Complete user manual with annotated screenshots, workflow walk-throughs, and operational guidelines.',
 };
 

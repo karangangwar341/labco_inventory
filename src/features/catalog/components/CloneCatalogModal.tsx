@@ -581,7 +581,7 @@ export function CloneCatalogModal({
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
               >
-                <option value="">All Categories ({categories.length})</option>
+                <option value="">All Categories ({rootCategories.length})</option>
                 {rootCategories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}

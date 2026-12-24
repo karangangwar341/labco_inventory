@@ -2,7 +2,7 @@ import { DepartmentsView } from '@/features/departments/components/DepartmentsVi
 import { RoleGuard } from '@/components/auth/RoleGuard';
 
 export const metadata = {
-  title: 'Departments & Internal Movements | Labco Operations',
+  title: 'Departments | Labco Operations',
 };
 
 export default function DepartmentsPage() {

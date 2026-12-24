@@ -443,8 +443,8 @@ export function DirectStockGrid({
       setFeedback({
         type: 'success',
         message: res.idempotentReplay
-          ? `Already posted (${res.updatedCount} item${res.updatedCount === 1 ? '' : 's'}).`
-          : `Saved and audited ${res.updatedCount} stock change${res.updatedCount === 1 ? '' : 's'} to the immutable ledger.`,
+          ? `Already saved (${res.updatedCount} item${res.updatedCount === 1 ? '' : 's'}).`
+          : `Saved ${res.updatedCount} stock change${res.updatedCount === 1 ? '' : 's'}.`,
       });
       await invalidation.afterDirectStockMutation(queryClient);
       await Promise.all([gridQuery.refetch(), auditQuery.refetch()]);
@@ -491,14 +491,14 @@ export function DirectStockGrid({
                 Super Admin Only
               </Badge>
               <Badge variant="success" size="sm">
-                Ledger &amp; Audit Logged
+                History Recorded
               </Badge>
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Initial Stock Onboarding &amp; Direct Table Editor
+                Direct Stock Editor
               </h2>
             </div>
             <p className="text-xs text-slate-600 max-w-3xl">
-              Enter opening stock for new products or directly adjust current usable balances in the table below. Every saved change posts to the append-only inventory ledger and records a before/after audit entry.
+              Enter opening stock or update current quantities below. Changes are saved immediately and recorded in change history.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -963,10 +963,10 @@ export function DirectStockGrid({
         >
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Direct Stock &amp; Opening Balance Audit Trail
+              Change History
             </h3>
             <p className="text-[11px] text-slate-500">
-              Immutable before/after audit events recorded for Super Admin direct table updates.
+              Before and after record for direct stock updates at this location.
             </p>
           </div>
           <span className="text-xs font-semibold text-blue-600">
@@ -1002,7 +1002,7 @@ export function DirectStockGrid({
                       ev.action === 'OPENING_STOCK_POSTED' ||
                       ev.action === 'BULK_OPENING_STOCK_POSTED';
                     const productName = String(
-                      after.productName || before.productName || ev.entityType,
+                      after.productName || before.productName || 'Stock update',
                     );
                     const locationName = String(
                       after.locationName || before.locationName || '—',

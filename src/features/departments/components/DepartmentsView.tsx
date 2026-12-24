@@ -852,15 +852,15 @@ export function DepartmentsView() {
       </div>
 
       {isLoading ? (
-        <LoadingState message="Loading department records from backend..." />
+        <LoadingState message="Loading departments..." />
       ) : activeTab === 'DEPARTMENTS' ? (
         departments.length === 0 ? (
           <EmptyState
-            title="No departments registered"
-            description="Add internal departments (e.g. Hematology, Biochemistry) to enable local consumption requisitioning."
+            title="No departments yet"
+            description="Add departments (e.g. Hematology, Biochemistry) to record stock issued to them."
             action={
               <Button variant="primary" onClick={() => setIsModalOpen(true)}>
-                + Register First Department
+                + Add Department
               </Button>
             }
           />
@@ -877,7 +877,7 @@ export function DepartmentsView() {
                     {d.name}
                   </h3>
                   <Badge variant={d.status === 'ACTIVE' ? 'success' : 'neutral'} size="sm" className="shrink-0">
-                    {d.status}
+                    {d.status === 'ACTIVE' ? 'Active' : d.status === 'INACTIVE' ? 'Inactive' : d.status === 'PENDING_APPROVAL' ? 'Waiting approval' : d.status}
                   </Badge>
                 </div>
                 {role === 'SUPER_ADMIN' && (d.proposedName || d.proposedStatus) && (
@@ -888,7 +888,7 @@ export function DepartmentsView() {
                   </div>
                 )}
                 <p className="text-[11px] text-[#5b6678]">
-                  {d.projectName || 'Project Entity'}
+                  {d.projectName || 'Current project'}
                 </p>
                 {role === 'SUPER_ADMIN' && (d.status === 'PENDING_APPROVAL' || d.proposedName || d.proposedStatus) && (
                   <div className="flex gap-2 pt-2">
@@ -1073,7 +1073,7 @@ export function DepartmentsView() {
                   <div className="py-8 text-center text-xs text-slate-500 space-y-2 bg-slate-50/50 rounded-xl border border-slate-200/80">
                     <p className="font-semibold text-slate-800 text-sm">No department indents started for today.</p>
                     <p className="text-slate-500 max-w-md mx-auto">
-                      Each department has its own physical indent form. Start an indent sheet for a department below to begin entering items row-by-row without popup modals.
+                      Start an indent to add items for a department.
                     </p>
                     <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                       {canUseAiScanner && (

@@ -28,6 +28,7 @@ import { FilterableProductSelect } from '@/components/ui/FilterableProductSelect
 import { BillScannerModal, type ScannedAutoFillLine } from './BillScannerModal';
 import { focusGridCell, handleGridKeyDown } from '@/lib/utils/grid-keyboard';
 import { enqueueOfflineAction, isNavigatorOnline, isOfflineNetworkError } from '@/lib/offline/sync-engine';
+import { formatStatusLabel } from '@/lib/format/labels';
 
 type Direction = 'STOCK_IN' | 'STOCK_OUT';
 type RequestLineDraft = {
@@ -96,6 +97,7 @@ export function CreateRequestForm() {
   const [destinationLocationId, setDestinationLocationId] = useState('');
   const [sourceType, setSourceType] = useState('DIRECT_PURCHASE');
   const [reason, setReason] = useState('');
+  const [showOptionalNote, setShowOptionalNote] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -743,12 +745,12 @@ export function CreateRequestForm() {
   }
 
   const locationLabel = direction === 'STOCK_IN'
-    ? 'Destination Stock Location'
+    ? 'Receiving Location'
     : effectiveIsDispatch
-      ? 'Source Warehouse'
+      ? 'Sending Warehouse'
       : isSourceProject
-        ? 'Project Facility (Internal Stock-Out)'
-        : 'Source Warehouse / Origin';
+        ? 'Project Location'
+        : 'Source Location';
 
   const canUseAiScanner = user?.role !== 'PROJECT_ADMIN' || user?.aiFeatureEnabled !== false;
 
@@ -756,22 +758,22 @@ export function CreateRequestForm() {
     <div className={`mx-auto space-y-6 transition-all duration-150 ${viewMode === 'GRID' ? 'max-w-[1360px]' : 'max-w-3xl'}`}>
       <PageHeader
         title={editingDraftId
-          ? 'Edit Stock Movement'
+          ? 'Edit Stock Request'
           : user?.role === 'PROJECT_ADMIN'
-            ? 'New Restock Request'
+            ? 'Record Received Stock'
             : direction === 'STOCK_IN'
-              ? 'Receive New Stock (Stock In)'
+              ? 'Stock In'
               : effectiveIsDispatch
-                ? 'Send / Dispatch Stock (Stock Out)'
-                : 'Internal Stock Deduction (Stock Out)'}
+                ? 'Dispatch Stock'
+                : 'Stock Out'}
         description={
           user?.role === 'PROJECT_ADMIN'
-            ? 'Request diagnostic reagents and supplies to restock project inventory.'
+            ? 'Record items already received at your project.'
             : effectiveIsDispatch
-              ? 'Dispatch stock to a project facility.'
+              ? 'Send stock from a warehouse to a project.'
               : direction === 'STOCK_IN'
-                ? 'Receive incoming goods into stock.'
-                : 'Record outgoing stock or internal consumption.'
+                ? 'Add incoming stock to a location.'
+                : 'Record outgoing stock.'
         }
         actions={
           <div className="flex items-center gap-3">
@@ -782,12 +784,12 @@ export function CreateRequestForm() {
                 size="md"
                 onClick={() => setShowBillScanner(true)}
               >
-                Upload Bill (Auto-Fill)
+                Scan Bill
               </Button>
             )}
             <Link href="/requests">
               <Button type="button" variant="ghost" size="md">
-                ← Back to Requests
+                ← Requests
               </Button>
             </Link>
           </div>
@@ -815,7 +817,7 @@ export function CreateRequestForm() {
                   }`}
               >
                 <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isSelected ? (isStockIn ? 'bg-emerald-500' : 'bg-blue-600') : 'bg-slate-300'}`} />
-                <span className="truncate">{isStockIn ? 'Stock In (Receive Goods)' : 'Stock Out (Dispatch / Issue)'}</span>
+                <span className="truncate">{isStockIn ? 'Stock In' : 'Stock Out'}</span>
               </button>
             );
           })}
@@ -828,7 +830,7 @@ export function CreateRequestForm() {
             <svg className="w-4 h-4 text-rose-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
-            <span>Submission Notice</span>
+            <span>Could not submit request</span>
           </div>
           <p className="pl-6 text-rose-600 leading-relaxed">{formError}</p>
           {savedDraftId && (
@@ -905,11 +907,8 @@ export function CreateRequestForm() {
             <CardHeader>
               <div className="flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
-                <CardTitle>Step 1: Choose Location &amp; Source</CardTitle>
+                <CardTitle>Choose Location</CardTitle>
               </div>
-              <CardDescription>
-                Where are these items currently located, and where are they going?
-              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {canUseMultiWarehouse && (
@@ -965,13 +964,6 @@ export function CreateRequestForm() {
                   onChange={(e) => setLocationId(e.target.value)}
                   required
                   disabled={Boolean(editingDraftId)}
-                  helperText={
-                    direction === 'STOCK_IN'
-                      ? 'Destination facility where new stock will be received.'
-                      : isSourceProject
-                        ? 'Project facility where stock is being consumed or written off.'
-                        : 'Operating warehouse originating this stock dispatch.'
-                  }
                 >
                   {availableLocations.map((location) => (
                     <option key={location.id} value={location.id}>
@@ -1018,12 +1010,11 @@ export function CreateRequestForm() {
 
               {effectiveIsDispatch && (
                 <Select
-                  label="Which Project or Clinic is receiving this?"
+                  label="Receiving Project"
                   value={destinationLocationId}
                   onChange={(e) => setDestinationLocationId(e.target.value)}
                   required
                   disabled={Boolean(editingDraftId)}
-                  helperText="Choose the project hospital or facility receiving these items from the warehouse."
                 >
                   {dispatchTargets.map((location) => (
                     <option key={location.id} value={location.id}>
@@ -1039,9 +1030,9 @@ export function CreateRequestForm() {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                   </svg>
                   <div className="space-y-0.5">
-                    <span className="font-semibold block text-amber-950">Internal Project Facility Stock-Out</span>
+                    <span className="font-semibold block text-amber-950">Project Stock-Out</span>
                     <span className="text-amber-800 leading-relaxed block">
-                      Stock will be deducted directly from this project facility for local consumption, department issue, or damaged stock-out. Direct project-to-project transfer is strictly prohibited.
+                      Deducted directly from this project&apos;s stock.
                     </span>
                   </div>
                 </div>
@@ -1683,30 +1674,54 @@ export function CreateRequestForm() {
             </CardContent>
           </Card>
 
-          {/* Step 3: Note / Reason */}
-          <Card>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">3</span>
-                <CardTitle>Step 3: Add a Note {direction === 'STOCK_OUT' && lines.some((line) => line.condition === 'DAMAGED') ? '(Required for damaged stock)' : '(Optional)'}</CardTitle>
+          {/* Optional Note (collapsed by default per §9, auto-expanded when damaged stock is selected) */}
+          {(() => {
+            const hasDamagedLine = direction === 'STOCK_OUT' && lines.some((line) => line.condition === 'DAMAGED');
+            const isNoteExpanded = showOptionalNote || hasDamagedLine || reason.trim().length > 0;
+            return isNoteExpanded ? (
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between gap-2">
+                    <CardTitle>{hasDamagedLine ? 'Reason for damaged stock (required)' : 'Note (Optional)'}</CardTitle>
+                    {!hasDamagedLine && !reason.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setShowOptionalNote(false)}
+                        className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                      >
+                        Hide
+                      </button>
+                    )}
+                  </div>
+                  {hasDamagedLine && (
+                    <CardDescription>
+                      Explain why these items are damaged.
+                    </CardDescription>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  <Textarea
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    rows={2}
+                    maxLength={500}
+                    placeholder="e.g. Invoice #104, order details, or reason..."
+                    helperText={`${reason.length}/500 characters`}
+                  />
+                </CardContent>
+              </Card>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalNote(true)}
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                >
+                  + Add a note (optional)
+                </button>
               </div>
-              <CardDescription>
-                {direction === 'STOCK_OUT' && lines.some((line) => line.condition === 'DAMAGED')
-                  ? 'Explain why the selected items are damaged. Approval deducts them from usable stock and records the reason.'
-                  : 'Add any helpful note, invoice number, or order details for your administrator.'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                rows={2}
-                maxLength={500}
-                placeholder="e.g. Regular weekly replenishment, hospital emergency ward order, or invoice #104..."
-                helperText={`${reason.length}/500 characters`}
-              />
-            </CardContent>
-          </Card>
+            );
+          })()}
 
           {/* Friendly Guidance Banner */}
 
@@ -1728,12 +1743,12 @@ export function CreateRequestForm() {
               className="w-full sm:w-auto min-h-[48px] px-7 text-sm font-semibold shadow-sm shadow-blue-600/20"
             >
               {editingDraftId
-                ? 'Save Changes & Send for Approval'
+                ? 'Save & Send'
                 : multiWarehouseMode
-                  ? 'Send Requests to Stores →'
+                  ? 'Send Requests'
                   : direction === 'STOCK_IN' && user?.role === 'PROJECT_ADMIN'
-                    ? 'Submit Received Stock for Approval →'
-                    : 'Send for Approval →'}
+                    ? 'Submit Received Stock'
+                    : 'Submit Request'}
             </Button>
           </div>
         </form>
@@ -1746,7 +1761,7 @@ export function CreateRequestForm() {
               Multi-Warehouse Requests Created ({createdRequestsSummary.length})
             </CardTitle>
             <CardDescription className="text-emerald-800">
-              Each warehouse received its own separate request for independent review, approval, and inventory reservation.
+              Each warehouse received its own separate request.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -1758,7 +1773,7 @@ export function CreateRequestForm() {
                       {item.locationName} · {item.lineCount} item{item.lineCount === 1 ? '' : 's'}
                     </div>
                     <div className="text-slate-500">
-                      Status: <span className="font-semibold text-slate-700">{item.status.replaceAll('_', ' ')}</span>
+                      Status: <span className="font-semibold text-slate-700">{formatStatusLabel(item.status)}</span>
                       {item.error && <span className="text-rose-600 ml-2">({item.error})</span>}
                     </div>
                   </div>

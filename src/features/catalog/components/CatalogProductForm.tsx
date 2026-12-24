@@ -112,6 +112,7 @@ export function CatalogProductForm({
   });
   const [brand, setBrand] = useState('');
   const [description, setDescription] = useState('');
+  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [categoryId, setCategoryId] = useState('');
   const [subcategoryId, setSubcategoryId] = useState('');
   const [units, setUnits] = useState<UnitDraft[]>([
@@ -989,49 +990,60 @@ export function CatalogProductForm({
               </table>
             </div>
 
-            <p className="text-[11px] text-slate-500 italic">
-              <strong>Note:</strong> All physical stock balances and ledger movements are booked against the Base Unit. Packaging multiples are automatically calculated during inbound receiving and outbound dispatch.
+            <p className="text-[11px] text-slate-500">
+              Stock is always counted in your base unit.
             </p>
           </CardContent>
         </Card>
 
-        {/* Section 3: Stock Thresholds */}
+        {/* Section 3: Advanced Settings (Collapsed by default per §10) */}
         <Card>
           <CardHeader>
-            <CardTitle>3. Inventory Tracking &amp; Replenishment Thresholds</CardTitle>
-            <CardDescription>Set minimum safety stock and replenishment thresholds.</CardDescription>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedSettings((prev) => !prev)}
+              className="w-full flex items-center justify-between text-left cursor-pointer"
+            >
+              <div>
+                <CardTitle>3. Advanced settings (optional)</CardTitle>
+                <CardDescription>Low-stock alert, minimum quantity, and decimal settings.</CardDescription>
+              </div>
+              <span className="text-xs font-semibold text-blue-600 shrink-0 ml-4">
+                {showAdvancedSettings ? 'Hide' : 'Show'}
+              </span>
+            </button>
           </CardHeader>
+          {showAdvancedSettings && (
           <CardContent className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-3 pt-2 border-t border-slate-100">
               {/* Minimum Stock Alert */}
               <Input
-                label="Low-Stock Safety Alert Threshold"
+                label="Low-stock alert level"
                 type="number"
                 min="0"
                 step="0.01"
                 value={minQuantity}
                 onChange={(e) => setMinQuantity(e.target.value)}
                 placeholder="0"
-                helperText={`Safety reserve in ${baseUnitObj?.unitName || 'base units'}. System fires an alert when usable warehouse stock dips below this value.`}
+                helperText={`Alert when available stock drops below this amount (${baseUnitObj?.unitName || 'base units'}).`}
               />
 
-              {/* Minimum Order Quantity (MOQ) */}
+              {/* Minimum Quantity per Request */}
               <Input
-                label="Minimum Order Quantity (MOQ)"
+                label="Minimum quantity per request"
                 type="number"
                 min="0.01"
                 step="any"
                 value={minOrderQuantity}
                 onChange={(e) => setMinOrderQuantity(e.target.value)}
                 placeholder="1"
-                required
-                helperText={`Minimum order requirement per request line in ${baseUnitObj?.unitName || 'base units'}.`}
+                helperText={`Smallest quantity allowed per request (${baseUnitObj?.unitName || 'base units'}).`}
               />
 
               {/* Fractional Quantities */}
               <div className="space-y-2">
                 <label className="text-xs font-medium text-slate-700 block tracking-tight">
-                  Decimal &amp; Fractional Measurement
+                  Allow decimal quantities
                 </label>
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-2">
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
@@ -1045,17 +1057,17 @@ export function CatalogProductForm({
                       }}
                       className="rounded text-blue-600 focus:ring-blue-500"
                     />
-                    <span>Allow fractional / decimal quantities</span>
+                    <span>Allow decimal quantities</span>
                   </label>
                   {allowFractional && (
                     <div className="pt-2 border-t border-slate-200/80">
                       <Select
-                        label="Quantity Decimal Precision"
+                        label="Decimal places"
                         value={quantityPrecision}
                         onChange={(e) => setQuantityPrecision(e.target.value)}
                       >
-                        <option value="1">1 Decimal Place (e.g. 12.5 kg)</option>
-                        <option value="2">2 Decimal Places (e.g. 12.75 ml)</option>
+                        <option value="1">1 decimal place (e.g. 12.5 kg)</option>
+                        <option value="2">2 decimal places (e.g. 12.75 ml)</option>
                       </Select>
                     </div>
                   )}
@@ -1063,16 +1075,17 @@ export function CatalogProductForm({
               </div>
             </div>
           </CardContent>
+          )}
         </Card>
 
-        {/* Section 4: Technical Specifications */}
+        {/* Section 4: Specifications */}
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between w-full">
               <div>
-                <CardTitle>4. Technical Specifications &amp; Formulation Properties</CardTitle>
+                <CardTitle>4. Specifications (optional)</CardTitle>
                 <CardDescription>
-                  Document chemical attributes, assay methods, purity, storage temperatures, or catalog specs.
+                  Add details like size, purity, or storage instructions.
                 </CardDescription>
               </div>
               <Button
@@ -1256,11 +1269,11 @@ export function CatalogProductForm({
           />
 
           <Select
-            label="Parent Category"
+            label={modalParentId ? 'Category for this brand' : 'Category type'}
             value={modalParentId}
             onChange={(e) => setModalParentId(e.target.value)}
           >
-            <option value="">Top-Level Category (No parent)</option>
+            <option value="">Main category</option>
             {roots.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}

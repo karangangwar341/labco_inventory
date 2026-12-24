@@ -26,6 +26,7 @@ import {
   getDateRangeFromFilter,
 } from '../../../components/data-display/DateQuickFilterBar';
 import { FilterToolbar, ActiveFilterChip } from '../../../components/data-display/FilterToolbar';
+import { formatPriorityLabel, formatWorkflowTypeLabel } from '../../../lib/format/labels';
 
 const EMPTY_QUEUE: Record<ApprovalTab, QueueItem[]> = {
   REQUESTS: [],
@@ -38,10 +39,10 @@ const EMPTY_QUEUE: Record<ApprovalTab, QueueItem[]> = {
 const VALID_TABS: ApprovalTab[] = ['REQUESTS', 'SHIPMENTS', 'DEPARTMENTS', 'PROCESSES', 'CORRECTIONS'];
 
 const QUICK_REJECTION_REASONS = [
-  'Insufficient available stock at facility',
-  'Quantity or product discrepancy',
-  'Duplicate requisition submission',
-  'Incomplete department allocation details',
+  'Not enough stock available',
+  'Quantity or product mismatch',
+  'Duplicate request',
+  'Missing department details',
 ];
 
 function sanitizeError(msg: string): string {
@@ -267,7 +268,7 @@ export function ApprovalsQueue() {
     { key: 'SHIPMENTS', label: 'Shipments & Receipts', count: items.SHIPMENTS?.length || 0 },
     { key: 'DEPARTMENTS', label: 'Department Issues', count: items.DEPARTMENTS?.length || 0 },
     { key: 'PROCESSES', label: 'Daily Process Logs', count: items.PROCESSES?.length || 0 },
-    { key: 'CORRECTIONS', label: 'Ledger Corrections', count: items.CORRECTIONS?.length || 0 },
+    { key: 'CORRECTIONS', label: 'Stock Corrections', count: items.CORRECTIONS?.length || 0 },
   ];
 
   const isAllSelected =
@@ -301,15 +302,15 @@ export function ApprovalsQueue() {
             await approvalsService.approveItem(activeTab, id);
             successCount++;
           } catch (err) {
-            failures.push(err instanceof Error ? err.message : 'Item failed');
+            failures.push(sanitizeError(err instanceof Error ? err.message : 'Item failed'));
           }
         }
         if (failures.length) {
           setErrorMsg(
-            `Approved ${successCount} item(s), but ${failures.length} item(s) failed: ${failures[0]}`,
+            `Approved ${successCount} item(s), but ${failures.length} failed: ${failures[0]}`,
           );
         } else {
-          setActionSuccess(`Successfully approved and posted all ${successCount} transactions.`);
+          setActionSuccess(`Approved ${successCount} item${successCount === 1 ? '' : 's'}.`);
         }
       setSelectedIds([]);
       invalidation.afterInventoryApproval(queryClient);
@@ -352,14 +353,14 @@ export function ApprovalsQueue() {
         : []),
       {
         id: 'item',
-        header: 'Workflow Item',
+        header: 'Type',
         width: '12%',
         minWidth: '110px',
         valign: 'top',
         cell: (item) => (
           <div className="space-y-1">
             <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200">
-              {item.type.replaceAll('_', ' ')}
+              {formatWorkflowTypeLabel(item.type)}
             </span>
           </div>
         ),
@@ -383,7 +384,7 @@ export function ApprovalsQueue() {
       },
       {
         id: 'location',
-        header: 'Location Scope',
+        header: 'Location',
         width: '14%',
         minWidth: '130px',
         valign: 'top',
@@ -414,7 +415,7 @@ export function ApprovalsQueue() {
       },
       {
         id: 'details',
-        header: 'Impact & Details',
+        header: 'Details',
         width: '24%',
         minWidth: '200px',
         valign: 'top',
@@ -447,7 +448,7 @@ export function ApprovalsQueue() {
                 </div>
                 {item.lineItems.some((l) => l.stockWarning) && (
                   <div className="mt-1 px-2 py-1 bg-amber-50 border border-amber-200 text-amber-800 rounded text-[11px] leading-tight">
-                    ⚠️ {item.lineItems.find((l) => l.stockWarning)?.stockWarning}
+                    {item.lineItems.find((l) => l.stockWarning)?.stockWarning}
                   </div>
                 )}
               </div>
@@ -469,7 +470,7 @@ export function ApprovalsQueue() {
             variant={item.priority === 'URGENT' ? 'danger' : 'neutral'}
             withDot={item.priority === 'URGENT'}
           >
-            {item.priority}
+            {formatPriorityLabel(item.priority)}
           </Badge>
         ),
       },
@@ -501,7 +502,7 @@ export function ApprovalsQueue() {
       },
       {
         id: 'actions',
-        header: 'Decision Actions',
+        header: 'Actions',
         align: 'right',
         width: '20%',
         minWidth: '210px',
@@ -513,7 +514,7 @@ export function ApprovalsQueue() {
               size="md"
               onClick={() => setSelectedDetailItem(item)}
             >
-              Inspect
+              Review
             </Button>
 
             {isAuthorized && (
@@ -559,7 +560,7 @@ export function ApprovalsQueue() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
           </svg>
           <span>
-            <strong>Read-Only Inspection Mode:</strong> You can view pending workflow approvals in your scope, but only a Super Admin can execute ledger decisions.
+            <strong>View only:</strong> Only a Super Admin can approve or reject requests.
           </span>
         </div>
       )}
@@ -580,7 +581,7 @@ export function ApprovalsQueue() {
 
       {(errorMsg || (error instanceof Error ? error.message : null)) && (
         <ErrorState
-          title={errorMsg ? "Approval Decision Failed" : "Failed to load content"}
+          title={errorMsg ? "Could not update approval" : "Could not load approvals"}
           message={errorMsg || (error instanceof Error ? sanitizeError(error.message) : 'Error loading approvals')}
           onRetry={() => { setErrorMsg(null); fetchQueue(); }}
         />
@@ -733,7 +734,7 @@ export function ApprovalsQueue() {
               onClick={handleBulkApprove}
               className="bg-white text-blue-900 hover:bg-blue-50 font-bold px-4 py-1.5 shadow-xs border-0 text-xs"
             >
-              {isBulkProcessing ? 'Posting Decisions...' : `⚡ Approve Selected (${selectedIds.length})`}
+              {isBulkProcessing ? 'Approving...' : `Approve Selected (${selectedIds.length})`}
             </Button>
           </div>
         </div>
@@ -747,8 +748,8 @@ export function ApprovalsQueue() {
         isLoading={isLoading}
         minWidth="min-w-[920px]"
         emptyState={{
-          title: `No pending ${tabs.find((t) => t.key === activeTab)?.label.toLowerCase()} in queue`,
-          description: 'All workflow requests in this queue have been approved or rejected. Nothing pending your review.',
+          title: `No pending ${tabs.find((t) => t.key === activeTab)?.label.toLowerCase()}`,
+          description: 'Nothing is waiting for your approval in this tab.',
         }}
       />
 
@@ -756,13 +757,13 @@ export function ApprovalsQueue() {
       <Modal
         isOpen={!!selectedDetailItem}
         onClose={() => setSelectedDetailItem(null)}
-        title="Transaction Audit & Inspection"
+        title="Review Request"
       >
         {selectedDetailItem && (
           <div className="space-y-4 text-xs">
             <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-xl">
               <h3 className="text-sm font-bold text-slate-900 mt-1">
-                {selectedDetailItem.type.replaceAll('_', ' ')}
+                {formatWorkflowTypeLabel(selectedDetailItem.type)}
               </h3>
             </div>
 
@@ -772,13 +773,13 @@ export function ApprovalsQueue() {
                 <span className="font-semibold text-slate-900">{selectedDetailItem.requester}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">Origin / Target:</span>
+                <span className="text-slate-500">Location:</span>
                 <span className="font-semibold text-slate-900">{selectedDetailItem.location}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-slate-500">Priority Level:</span>
+                <span className="text-slate-500">Priority:</span>
                 <Badge variant={selectedDetailItem.priority === 'URGENT' ? 'danger' : 'neutral'} withDot={selectedDetailItem.priority === 'URGENT'}>
-                  {selectedDetailItem.priority}
+                  {formatPriorityLabel(selectedDetailItem.priority)}
                 </Badge>
               </div>
               <div className="flex justify-between items-center">
@@ -812,7 +813,7 @@ export function ApprovalsQueue() {
                       {line.quantityNote && <div className="text-right text-[11px] text-slate-400">{line.quantityNote}</div>}
                       {line.stockWarning && (
                         <div className="p-2 bg-amber-50/80 border border-amber-200/80 rounded-lg text-[11px] text-amber-900 leading-relaxed font-normal">
-                          ⚠️ {line.stockWarning}
+                          {line.stockWarning}
                         </div>
                       )}
                     </div>
@@ -848,7 +849,7 @@ export function ApprovalsQueue() {
                     isLoading={approveMutation.isPending}
                     onClick={() => handleApprove(selectedDetailItem)}
                   >
-                    {activeTab === 'SHIPMENTS' ? 'Approve receipt & stock in' : 'Approve & Commit'}
+                    {activeTab === 'SHIPMENTS' ? 'Approve receipt' : 'Approve'}
                   </Button>
                 </>
               )}
@@ -864,7 +865,7 @@ export function ApprovalsQueue() {
           setRejectingItem(null);
           setRejectionReason('');
         }}
-        title="Reject Workflow Request"
+        title="Reject Request"
       >
         <div className="space-y-4 text-xs">
           <div className="p-3.5 bg-red-50/70 border border-red-200/80 rounded-xl text-red-900 flex items-start gap-2.5">
@@ -872,16 +873,16 @@ export function ApprovalsQueue() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
             </svg>
             <div>
-              <p className="font-semibold">Mandatory Audit Justification</p>
+              <p className="font-semibold">Reason required</p>
               <p className="text-[11px] mt-0.5 text-red-700/80 leading-relaxed">
-                Per governance requirements, rejecting a workflow requires an explicit reason. Any reserved inventory will be automatically unreserved and released back to available balance.
+                Tell the requester why this is rejected. Any held stock will become available again.
               </p>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-800 mb-1.5">
-              Rejection Reason &amp; Corrective Guidance
+              Reason for rejection
             </label>
             <div className="flex flex-wrap gap-1.5 mb-2">
               {QUICK_REJECTION_REASONS.map((reason) => (
@@ -921,7 +922,7 @@ export function ApprovalsQueue() {
               isLoading={rejectMutation.isPending}
               onClick={handleConfirmReject}
             >
-              Confirm Rejection &amp; Release Stock
+              Reject Request
             </Button>
           </div>
         </div>

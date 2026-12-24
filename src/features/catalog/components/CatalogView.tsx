@@ -791,7 +791,9 @@ export function CatalogView() {
                 </Button>
               )}
               <Link href="/catalog/new" className="block">
-                <Button variant="primary" size="sm" className="w-full text-xs px-2.5 py-1.5">+ Add Product</Button>
+                <Button variant="primary" size="sm" className="w-full text-xs px-2.5 py-1.5">
+                  {role === 'PROJECT_ADMIN' ? '+ Add manufactured product' : '+ Add raw material'}
+                </Button>
               </Link>
             </div>
           ) : (
@@ -1086,7 +1088,7 @@ export function CatalogView() {
 
                   {selectedCategory !== 'ALL' && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[11px]">
-                      Category: {categoryById.get(selectedCategory)?.name || selectedCategory}
+                      Category: {categoryById.get(selectedCategory)?.name || 'Selected category'}
                       <button onClick={() => setSelectedCategory('ALL')} className="hover:text-blue-900 cursor-pointer">✕</button>
                     </span>
                   )}
@@ -1867,7 +1869,7 @@ export function CatalogView() {
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="text-[10px] uppercase font-bold tracking-wider text-slate-500">
-                        Warehouse Stock Availability
+                        {role === 'PROJECT_ADMIN' ? 'Project Stock' : 'Warehouse Stock'}
                       </span>
                       <div className="flex items-baseline gap-2 mt-0.5">
                         <span className="text-2xl font-bold font-mono text-slate-900">
@@ -1904,33 +1906,6 @@ export function CatalogView() {
                 </div>
               );
             })()}
-
-            {/* Core Metrics Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 bg-slate-50/70 rounded-xl border border-slate-100 text-center">
-              <div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Available Stock</div>
-                <div className="font-mono font-bold text-slate-900 text-sm mt-0.5">
-                  {stockByProductId.get(selectedProduct.id)?.availableQty ?? 0}{' '}
-                  <span className="text-[10px] font-normal text-slate-500">
-                    {selectedProduct.units?.find((u) => u.isBaseUnit && u.status !== 'SUPERSEDED')?.unitName ||
-                      selectedProduct.baseUnit}
-                  </span>
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Low Stock Threshold</div>
-                <div className="font-mono font-bold text-slate-900 text-sm mt-0.5">
-                  {selectedProduct.minQuantity ?? selectedProduct.minThreshold ?? 0}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10px] uppercase font-bold text-slate-400">Base Unit</div>
-                <div className="font-mono font-bold text-slate-900 text-sm mt-0.5">
-                  {selectedProduct.units?.find((u) => u.isBaseUnit && u.status !== 'SUPERSEDED')?.unitName ||
-                    selectedProduct.baseUnit}
-                </div>
-              </div>
-            </div>
 
             {/* Specifications Attributes */}
             {!!selectedProduct.attributes?.length && (

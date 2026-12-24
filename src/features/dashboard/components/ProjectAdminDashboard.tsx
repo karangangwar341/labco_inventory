@@ -13,6 +13,8 @@ import { ErrorState } from '@/components/feedback/ErrorState';
 import { requestsService } from '@/features/requests/requests.service';
 import { shipmentsService } from '@/features/shipments/shipments.service';
 import { inventoryService } from '@/features/inventory/inventory.service';
+import { StatusLabel } from '@/components/data-display/StatusLabel';
+import { formatRequestTypeLabel } from '@/lib/format/labels';
 
 export function ProjectAdminDashboard() {
   const { user } = useAuth();
@@ -64,18 +66,15 @@ export function ProjectAdminDashboard() {
     void refetchShip();
   };
 
-  if (isLoading) return <LoadingState message="Loading project workspace…" />;
-  if (error) return <ErrorState title="Stock activity could not be loaded" message={error} onRetry={fetchDashboard} />;
+  if (isLoading) return <LoadingState message="Loading overview…" />;
+  if (error) return <ErrorState title="Could not load project activity" message={error} onRetry={fetchDashboard} />;
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Project Overview"
-        description="Start your daily dispensing, receiving, or production tasks below."
-      />
+      <PageHeader title="Project Overview" />
 
-      {/* Primary Action Hierarchy */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Two Clear Primary Entry Points (§9) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Link
           href="/departments?tab=ISSUES"
           className="group flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20 hover:shadow-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
@@ -87,8 +86,8 @@ export function ProjectAdminDashboard() {
               </svg>
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold leading-tight truncate">Issue to Dept</div>
-              <div className="text-xs text-blue-100 mt-0.5 truncate">Daily indent dispensing</div>
+              <div className="text-sm font-semibold leading-tight truncate">Stock Out</div>
+              <div className="text-xs text-blue-100 mt-0.5 truncate">Issue stock to departments</div>
             </div>
           </div>
           <svg className="w-4 h-4 text-blue-200 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -98,52 +97,26 @@ export function ProjectAdminDashboard() {
 
         <Link
           href="/requests/new?type=STOCK_IN"
-          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+          className="group flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
         >
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-            </svg>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.1}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Stock In</div>
+              <div className="text-xs text-slate-500 mt-0.5 truncate">Record received stock</div>
+            </div>
           </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Stock In</div>
-            <div className="text-xs text-slate-500 mt-0.5 truncate">Record received stock</div>
-          </div>
-        </Link>
-
-        <Link
-          href="/manufacturing"
-          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-        >
-          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 group-hover:bg-blue-50 group-hover:text-blue-600 flex items-center justify-center shrink-0 transition-colors">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-              <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-            </svg>
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Production Runs</div>
-            <div className="text-xs text-slate-500 mt-0.5 truncate">Create or review batches</div>
-          </div>
-        </Link>
-
-        <Link
-          href="/processes"
-          className="group flex items-center gap-3 p-4 sm:p-5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 hover:border-slate-300 shadow-2xs transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-        >
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 transition-colors">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.9}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-            </svg>
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 leading-tight truncate">Daily Process Logs</div>
-            <div className="text-xs text-slate-500 mt-0.5 truncate">Sterilization &amp; registers</div>
-          </div>
+          <svg className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
         </Link>
       </div>
 
-      {/* Low-Stock Threshold Alert Notice */}
+      {/* Low-Stock Alert */}
       {lowStockBalances.length > 0 && (
         <div className="p-4 rounded-xl border border-rose-200 bg-rose-50/90 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
           <div className="flex items-start gap-3">
@@ -154,10 +127,10 @@ export function ProjectAdminDashboard() {
             </div>
             <div>
               <h4 className="text-sm font-semibold text-rose-900">
-                Low Stock Threshold Alert: {lowStockBalances.length} item{lowStockBalances.length > 1 ? 's' : ''} below safety minimum
+                Low stock ({lowStockBalances.length} item{lowStockBalances.length === 1 ? '' : 's'})
               </h4>
               <p className="text-xs text-rose-700 mt-0.5">
-                Supplies or manufactured finished goods are running low at your project location.
+                Some items are at or below their minimum level.
               </p>
             </div>
           </div>
@@ -169,7 +142,7 @@ export function ProjectAdminDashboard() {
             </Link>
             <Link href="/requests/new?type=STOCK_IN">
               <Button variant="primary" size="sm">
-                Request Restock
+                Record Received Stock
               </Button>
             </Link>
           </div>
@@ -222,7 +195,7 @@ export function ProjectAdminDashboard() {
                         <Badge variant="warning" size="sm">In Transit</Badge>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
-                        {shipment.lines?.length ?? 0} items · Waiting for receiving dock
+                        {shipment.lines?.length ?? 0} item{(shipment.lines?.length ?? 0) === 1 ? '' : 's'} · Ready to receive
                       </p>
                     </div>
                     <Link href={`/shipments/${shipment.id}`} className="shrink-0">
@@ -271,24 +244,19 @@ export function ProjectAdminDashboard() {
                         <span className="font-mono text-xs font-semibold text-slate-900">
                           {request.requestNumber || 'Stock request'}
                         </span>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase font-mono">
-                          {(request.type || 'STOCK_REQUEST').replaceAll('_', ' ')}
+                        <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {formatRequestTypeLabel(request.type || 'STOCK_REQUEST')}
                         </span>
                       </div>
                       <p className="mt-1 text-xs text-slate-500 truncate">
-                        {request.lines?.map((line) => `${line.quantity} ${line.unit || line.unitNameSnapshot || 'units'} ${line.productName || line.product?.name || 'item'}`).join(', ') || 'No line details'}
+                        {request.lines?.map((line) => `${line.quantity} ${line.unit || line.unitNameSnapshot || 'units'} ${line.productName || line.product?.name || 'item'}`).join(', ') || 'No item details'}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <Badge
-                        variant={request.status === 'APPROVED' ? 'success' : request.status === 'REJECTED' ? 'danger' : 'warning'}
-                        size="sm"
-                      >
-                        {request.status.replaceAll('_', ' ').toLowerCase()}
-                      </Badge>
+                      <StatusLabel status={request.status} />
                       <Link href={`/requests/${request.id}`}>
                         <Button variant="ghost" size="sm">
-                          Details →
+                          View →
                         </Button>
                       </Link>
                     </div>

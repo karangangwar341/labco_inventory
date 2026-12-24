@@ -111,8 +111,8 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
               />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-semibold text-sm text-white tracking-tight leading-none truncate">WMS Console</span>
-              <span className="text-[10px] text-slate-400 font-normal mt-0.5 truncate">Operations &amp; Logistics</span>
+              <span className="font-semibold text-sm text-white tracking-tight leading-none truncate">Labco Inventory</span>
+              <span className="text-[10px] text-slate-400 font-normal mt-0.5 truncate">Stock &amp; Operations</span>
             </div>
           </Link>
         </div>
@@ -198,7 +198,7 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
                 <p className="text-xs font-semibold text-white truncate leading-tight">{user.username}</p>
                 <div className="flex items-center gap-1 mt-0.5">
                   <span className="text-[10px] text-slate-400 font-medium truncate">
-                    {user.role === 'SUPER_ADMIN' ? 'Super Admin' : user.role === 'STORE_ADMIN' ? 'Warehouse Admin' : user.role === 'PROJECT_ADMIN' ? 'Project Admin' : user.role}
+                    {user.role === 'SUPER_ADMIN' ? 'Super Admin' : user.role === 'STORE_ADMIN' ? 'Store Admin' : user.role === 'PROJECT_ADMIN' ? 'Project Admin' : user.role}
                   </span>
                 </div>
               </div>

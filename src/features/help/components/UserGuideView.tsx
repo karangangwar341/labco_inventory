@@ -281,7 +281,7 @@ export function UserGuideView() {
         {
           number: 5,
           label: 'Transfer & Seed Button',
-          description: 'Executes the transfer. Cloned items become project-scoped items (ownerScope: PROJECT) ready for local production runs.',
+          description: 'Copies the selected items to this project. Copied items belong to that project only.',
         },
       ],
       stepByStep: [
@@ -293,7 +293,7 @@ export function UserGuideView() {
       ],
       proTips: [
         'You can also seed categories and products automatically when creating a new project by choosing the "Custom Seed" option in the registration form.',
-        'Cloned items operate under PROJECT scope, preventing accidental modifications to the master company catalog.',
+        'Copied items belong to that project only, preventing accidental changes to the main company catalog.',
       ],
     },
     {

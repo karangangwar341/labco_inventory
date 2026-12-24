@@ -724,7 +724,7 @@ export function ProcessesView({
                   <tbody className="divide-y divide-slate-100">
                     {detailLog.consumables.map((c, idx) => (
                       <tr key={c.id || idx}>
-                        <td className="px-2.5 py-1.5 font-medium">{c.product?.name || c.productId}</td>
+                        <td className="px-2.5 py-1.5 font-medium">{c.product?.name || 'Unknown product'}</td>
                         <td className="px-2.5 py-1.5 text-right font-mono text-slate-500">{c.plannedQty}</td>
                         <td className="px-2.5 py-1.5 text-right font-mono font-semibold">{c.actualQty}</td>
                         <td className="px-2.5 py-1.5">{c.unitNameSnapshot || c.unit?.unitName || '-'}</td>
@@ -814,7 +814,7 @@ export function ProcessesView({
           description={
             actionModal.type === 'REJECT'
               ? 'Reserved consumables will be released back to available stock.'
-              : 'Creates a linked reversal entry in the immutable ledger to restore deducted consumables.'
+              : 'Adds back the deducted supplies and marks this entry as reversed.'
           }
         >
           <div className="space-y-3">

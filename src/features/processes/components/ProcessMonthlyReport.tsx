@@ -149,7 +149,7 @@ export function ProcessMonthlyReport({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <CardTitle className="text-sm">Monthly Consumables — {monthKey}</CardTitle>
-                  <CardDescription>Aggregates POSTED entries only (drafts, pending, rejected, and reversed entries are excluded).</CardDescription>
+                  <CardDescription>Includes completed entries only.</CardDescription>
                 </div>
                 <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
                   {(['SUMMARY', 'MATRIX', 'DEPARTMENTS'] as ReportView[]).map((tab) => (

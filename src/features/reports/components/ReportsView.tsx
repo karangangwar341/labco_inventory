@@ -23,12 +23,12 @@ import { ReportType, QueryReportDto } from '../reports.types';
 import { queryKeys } from '../../../lib/query/query-keys';
 
 const REPORT_OPTIONS: Array<{ type: ReportType; label: string; description: string }> = [
-  { type: 'STOCK_BALANCE', label: 'Current stock', description: 'Real-time usable, reserved, and available quantities' },
-  { type: 'INVENTORY_LEDGER', label: 'Movement history', description: 'Immutable double-entry inventory audit trail and stock deltas' },
-  { type: 'PROJECT_CONSUMPTION', label: 'Department usage', description: 'Internal clinical and department consumption' },
-  { type: 'PRODUCTION_RUNS', label: 'Manufacturing', description: 'Work-in-progress runs, recipe inputs, outputs, and wastage' },
-  { type: 'SHIPMENTS', label: 'Shipments & Logistics', description: 'Inbound, outbound, and inter-facility movements, status, quantities, and dates' },
-  { type: 'MISSING_STOCK', label: 'Missing stock', description: 'Quantities confirmed missing by Super Admin, grouped by product for any date range' },
+  { type: 'STOCK_BALANCE', label: 'Current stock', description: 'Usable, held, and available quantities' },
+  { type: 'INVENTORY_LEDGER', label: 'Movement history', description: 'Every stock addition and deduction' },
+  { type: 'PROJECT_CONSUMPTION', label: 'Department usage', description: 'Stock issued to departments' },
+  { type: 'PRODUCTION_RUNS', label: 'Production', description: 'Production runs, materials used, output, and waste' },
+  { type: 'SHIPMENTS', label: 'Deliveries', description: 'Incoming and outgoing deliveries, status, and dates' },
+  { type: 'MISSING_STOCK', label: 'Missing stock', description: 'Quantities confirmed missing, grouped by product' },
 ];
 
 const LABELS: Record<string, string> = {
@@ -36,7 +36,7 @@ const LABELS: Record<string, string> = {
   usableQuantity: 'Usable', reservedQuantity: 'Reserved', availableQuantity: 'Available',
   minThreshold: 'Min threshold',
   lowStockAlert: 'Low stock', timestamp: 'Timestamp', transactionType: 'Movement type', sourceRefType: 'Source', indentNumber: 'Indent Slip Number',
-  condition: 'Condition', originalQuantity: 'Quantity', unitName: 'Unit', baseDelta: 'Stock delta',
+  condition: 'Condition', originalQuantity: 'Quantity', unitName: 'Unit', baseDelta: 'Change',
   direction: 'Direction', postedBy: 'Recorded by', department: 'Department', product: 'Product', quantity: 'Quantity', unit: 'Unit',
   baseQuantity: 'Base quantity', date: 'Date', type: 'Activity', productionReference: 'Reference',
   projectName: 'Project', mode: 'Mode', status: 'Status', plannedOutput: 'Planned output', actualOutput: 'Actual output',
@@ -990,28 +990,20 @@ export function ReportsView() {
             <CardDescription>{activeReportMeta?.description}</CardDescription>
           </CardHeader>
 
-          {/* Department Usage KPI Summary Banner */}
+          {/* Department Usage KPI Summary Banner (counts only — no mixed-unit sums) */}
           {reportType === 'PROJECT_CONSUMPTION' && departmentMetrics && (
-            <div className="mx-6 mb-4 grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-slate-50 border border-blue-100 rounded-xl print:hidden">
+            <div className="mx-6 mb-4 grid grid-cols-3 gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-xl print:hidden">
               <div className="flex flex-col">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Active Departments</span>
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Departments</span>
                 <span className="text-lg font-bold text-slate-900 font-mono">{departmentMetrics.totalDepartments}</span>
-                <span className="text-[10px] text-slate-500">dispensed stock</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Indent Slips</span>
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Indent Slips</span>
                 <span className="text-lg font-bold text-blue-700 font-mono">{departmentMetrics.totalIndents}</span>
-                <span className="text-[10px] text-slate-500">authorized requests</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Unique Products</span>
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Products</span>
                 <span className="text-lg font-bold text-slate-800 font-mono">{departmentMetrics.totalUniqueProducts}</span>
-                <span className="text-[10px] text-slate-500">catalog items</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Units Consumed</span>
-                <span className="text-lg font-bold text-emerald-700 font-mono">{departmentMetrics.totalConsumed.toLocaleString()}</span>
-                <span className="text-[10px] text-slate-500">items dispensed to departments</span>
               </div>
             </div>
           )}
@@ -1020,13 +1012,13 @@ export function ReportsView() {
           <div className="hidden print:block pb-3 mb-3 border-b border-slate-300">
             <div className="flex justify-between items-start">
               <div>
-                <h1 className="text-base font-bold text-slate-900 tracking-tight">Labco Instruments - Warehouse Management System</h1>
+                <h1 className="text-base font-bold text-slate-900 tracking-tight">Labco Operations</h1>
                 <p className="text-xs text-slate-700 mt-0.5 font-semibold">
-                  {activeReportMeta?.label} - {reportType === 'PROJECT_CONSUMPTION' && departmentViewMode === 'SUMMARY' ? 'Aggregated Department Consumption' : activeReportMeta?.description}
+                  {activeReportMeta?.label} - {reportType === 'PROJECT_CONSUMPTION' && departmentViewMode === 'SUMMARY' ? 'Department Summary' : activeReportMeta?.description}
                 </p>
                 {reportType === 'INVENTORY_LEDGER' && (
                   <p className="text-[11px] text-slate-600 mt-1">
-                    <strong>Column Guide:</strong> Stock Delta indicates net change in base units (Positive/+ = stock added into facility, Negative/- = stock deducted from facility).
+                    <strong>Note:</strong> Change shows units added (+) or removed (−).
                   </p>
                 )}
               </div>
@@ -1037,20 +1029,10 @@ export function ReportsView() {
             </div>
           </div>
 
-          {/* In-UI Column Delta & Movement Guide Banner */}
+          {/* Simple Change Column Note */}
           {reportType === 'INVENTORY_LEDGER' && (
-            <div className="mx-6 mb-4 p-3.5 bg-blue-50/80 border border-blue-200/80 rounded-xl text-xs text-blue-900 flex items-start gap-2.5 print:hidden">
-              <svg className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <div className="space-y-1">
-                <p className="font-semibold text-blue-950">Data Guide: Understanding Stock Delta &amp; Movement Direction</p>
-                <p className="text-blue-800/90 leading-relaxed">
-                  <strong>Stock delta (baseDelta)</strong> shows the exact net change in base packaging units for that specific ledger posting.
-                  Positive values (<span className="text-emerald-700 font-mono font-semibold">+qty IN</span>) indicate stock additions (inbound supplier receipts, transfer receipts, manufacturing output).
-                  Negative values (<span className="text-rose-700 font-mono font-semibold">-qty OUT</span>) indicate stock deductions, including damaged stock-outs.
-                </p>
-              </div>
+            <div className="mx-6 mb-4 px-3.5 py-2.5 bg-blue-50/70 border border-blue-200/80 rounded-xl text-xs text-blue-900 print:hidden">
+              <strong>Change</strong> shows units added (<span className="text-emerald-700 font-semibold">+</span>) or removed (<span className="text-rose-700 font-semibold">−</span>).
             </div>
           )}
 
@@ -1255,13 +1237,10 @@ export function ReportsView() {
         </Card>
       )}
 
-      {/* Export Audit Trail Section */}
+      {/* Recent Exports Section */}
       <Card className="print:hidden">
         <CardHeader>
-          <CardTitle>Recent Export Audit Log</CardTitle>
-          <CardDescription>
-            Chronological record of report exports generated for compliance and data traceability.
-          </CardDescription>
+          <CardTitle>Recent Exports</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {auditQuery.isLoading ? (

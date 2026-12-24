@@ -63,7 +63,7 @@ export const MAIN_DOMAINS: MainDomain[] = [
     subItems: [
       { href: '/requests', label: 'All Requests & Transfers', exact: true },
       { href: '/requests/new', label: 'New Transfer Request', roles: ['SUPER_ADMIN', 'STORE_ADMIN'] },
-      { href: '/requests/new', label: 'New Restock Request', roles: ['PROJECT_ADMIN'] },
+      { href: '/requests/new', label: 'New Stock Request', roles: ['PROJECT_ADMIN'] },
       { href: '/departments?tab=ISSUES', label: 'Issue to Departments', roles: ['PROJECT_ADMIN'] },
       { href: '/approvals', label: 'Pending Approvals', roles: ['SUPER_ADMIN'] },
     ],

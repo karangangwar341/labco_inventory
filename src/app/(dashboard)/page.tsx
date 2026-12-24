@@ -11,7 +11,7 @@ export default function DashboardPage() {
   const { user, isLoading } = useAuth();
 
   if (isLoading || !user) {
-    return <LoadingState message="Connecting to backend and loading role workspace..." />;
+    return <LoadingState message="Loading your workspace..." />;
   }
 
   if (user.role === 'SUPER_ADMIN') {

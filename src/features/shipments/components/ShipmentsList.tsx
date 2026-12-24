@@ -139,7 +139,7 @@ export function ShipmentsList() {
       }
       if (qty > dispatched) {
         setFormError(
-          `Violation: Received quantity (${qty}) cannot exceed dispatched quantity (${dispatched}) for ${line.productName || line.product?.name || 'Product'}. Discrepancy excess rejected.`,
+          `Received quantity (${qty}) cannot be more than the dispatched quantity (${dispatched}) for ${line.productName || line.product?.name || 'Product'}.`,
         );
         return;
       }
@@ -331,24 +331,21 @@ export function ShipmentsList() {
         </span>
       ),
     },
-    {
-      id: 'origin',
-      header: 'Origin Facility',
-      width: '16%',
-      minWidth: '140px',
-      cell: (s) => {
-        const displayedSource = canSeeSource
-          ? s.sourceWarehouseName || 'Central Warehouse'
-          : (s.sourceDescription || '[REDACTED]');
-        return !canSeeSource ? (
-          <span className="inline-flex px-2 py-0.5 rounded bg-[#f1f5f9] text-[#5b6678] text-[11px] font-mono border border-[#dbe3ee]">
-            [REDACTED]
-          </span>
-        ) : (
-          <span className="text-[#5b6678] text-xs font-medium">{displayedSource}</span>
-        );
-      },
-    },
+    ...(canSeeSource
+      ? [
+          {
+            id: 'origin',
+            header: 'From Warehouse',
+            width: '16%',
+            minWidth: '140px',
+            cell: (s: Shipment) => (
+              <span className="text-[#5b6678] text-xs font-medium">
+                {s.sourceWarehouseName || 'Central Warehouse'}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       id: 'destination',
       header: 'Destination',
@@ -375,11 +372,11 @@ export function ShipmentsList() {
                 <span className="font-semibold text-[#172033]">{l.productName || l.product?.name || 'Product'}</span>
                 <span className="text-[#64748b] ml-1">: {disp}</span>
                 {s.status === 'COMPLETED' && (
-                  <span className="text-[#18794e] font-semibold ml-1">(Rec: {rec})</span>
+                  <span className="text-[#18794e] font-semibold ml-1">(Received {rec})</span>
                 )}
                 {s.status === 'DISCREPANCY_HOLD' && (
                   <span className="text-[#b42318] ml-1 font-semibold">
-                    (Rec: {rec} · Missing {disp - (rec ?? 0)})
+                    (Received {rec} · Short {Number((disp - (rec ?? 0)).toFixed(4))})
                   </span>
                 )}
               </div>
@@ -417,7 +414,7 @@ export function ShipmentsList() {
         return (
           <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
             <Link href={`/shipments/${s.id}`}>
-              <Button variant="secondary" size="sm">Inspect</Button>
+              <Button variant="secondary" size="sm">View</Button>
             </Link>
             {canReceive && (
               <Button
@@ -453,76 +450,7 @@ export function ShipmentsList() {
 
 
 
-      {/* 1. KPI Metric Summary Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
-        <Card className="bg-gradient-to-br from-blue-50/70 to-white border-blue-200/80">
-          <CardContent className="p-2.5 sm:p-4">
-            <div className="flex items-center justify-between text-blue-900 text-[10px] sm:text-xs font-semibold">
-              <span className="truncate">All Shipments</span>
-              <span className="text-blue-600 font-mono text-[10px] sm:text-[11px] hidden sm:inline">Total</span>
-            </div>
-            <div className="mt-1 sm:mt-2 text-lg sm:text-2xl font-bold text-slate-900 tracking-tight font-mono">
-              {counts.all}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 font-sans">recorded</span>
-            </div>
-            <p className="hidden sm:block mt-1 text-[11px] text-slate-500 truncate">
-              {counts.totalItems.toLocaleString()} units tracked
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-amber-50/70 to-white border-amber-200/80">
-          <CardContent className="p-2.5 sm:p-4">
-            <div className="flex items-center justify-between text-amber-900 text-[10px] sm:text-xs font-semibold">
-              <span className="truncate">In Transit</span>
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-              </span>
-            </div>
-            <div className="mt-1 sm:mt-2 text-lg sm:text-2xl font-bold text-amber-900 tracking-tight font-mono">
-              {counts.inTransit}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-amber-700 font-sans">active</span>
-            </div>
-            <p className="hidden sm:block mt-1 text-[11px] text-slate-500 truncate">En route to receiving docks</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-amber-50/70 to-white border-amber-200/80">
-          <CardContent className="p-2.5 sm:p-4">
-            <div className="flex items-center justify-between text-amber-900 text-[10px] sm:text-xs font-semibold">
-              <span className="truncate">Awaiting Receipt</span>
-              <span className="text-amber-700 font-mono text-[10px] sm:text-[11px] hidden sm:inline">Action</span>
-            </div>
-            <div className="mt-1 sm:mt-2 text-lg sm:text-2xl font-bold text-amber-900 tracking-tight font-mono">
-              {counts.awaitingApproval}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-amber-800 font-sans">pending</span>
-            </div>
-            <p className="hidden sm:block mt-1 text-[11px] text-slate-500 truncate">Dock verification awaiting</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-emerald-50/70 to-white border-emerald-200/80">
-          <CardContent className="p-2.5 sm:p-4">
-            <div className="flex items-center justify-between text-emerald-900 text-[10px] sm:text-xs font-semibold">
-              <span className="truncate">Completed</span>
-              <span className="text-emerald-600 font-mono text-[10px] sm:text-[11px] hidden sm:inline">Settled</span>
-            </div>
-            <div className="mt-1 sm:mt-2 text-lg sm:text-2xl font-bold text-emerald-900 tracking-tight font-mono">
-              {counts.completed}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-emerald-700 font-sans">received</span>
-              {counts.discrepancyHold > 0 && (
-                <span className="text-[10px] sm:text-xs font-bold text-rose-600 font-sans ml-1">
-                  | {counts.discrepancyHold} held
-                </span>
-              )}
-            </div>
-            <p className="hidden sm:block mt-1 text-[11px] text-slate-500 truncate">Posted to stock ledger</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 2. Filter and Search Controls */}
+      {/* Filter and Search Controls */}
       <Card>
         <CardContent className="p-3.5 space-y-3">
           {/* Top row: Status Quick Filter Tabs */}
@@ -530,12 +458,12 @@ export function ShipmentsList() {
             <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-lg text-xs font-medium overflow-x-auto whitespace-nowrap scrollbar-none max-w-full">
               {(
                 [
-                  ['ALL', 'All Shipments', counts.all],
-                  ['ACTIVE', 'Active Deliveries', shipments.filter((shipment) => shipment.status === 'IN_TRANSIT' || shipment.status === 'PENDING').length],
+                  ['ALL', 'All', counts.all],
+                  ['ACTIVE', 'Active', shipments.filter((shipment) => shipment.status === 'IN_TRANSIT' || shipment.status === 'PENDING').length],
                   ['IN_TRANSIT', 'In Transit', counts.inTransit],
                   ['AWAITING_RECEIPT_APPROVAL', 'Awaiting Approval', counts.awaitingApproval],
                   ['COMPLETED', 'Completed', counts.completed],
-                  ['DISCREPANCY_HOLD', 'Discrepancy Hold', counts.discrepancyHold],
+                  ['DISCREPANCY_HOLD', 'Needs Review', counts.discrepancyHold],
                 ] as const
               ).map(([val, label, count]) => {
                 const isSelected = statusFilter === val;
@@ -620,22 +548,7 @@ export function ShipmentsList() {
 
             {/* Dropdown Filters & Date Bar: Collapsible on mobile, block on desktop */}
             <div className={`${showMobileFilters ? 'space-y-2.5' : 'hidden'} sm:block sm:space-y-3`}>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5 pt-1 sm:pt-0">
-                {/* Status Select */}
-                <div>
-                  <Select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                  >
-                    <option value="ALL">All Delivery Statuses</option>
-                    <option value="ACTIVE">Active Deliveries</option>
-                    <option value="IN_TRANSIT">In Transit Only</option>
-                    <option value="AWAITING_RECEIPT_APPROVAL">Awaiting Receipt Approval</option>
-                    <option value="COMPLETED">Completed Only</option>
-                    <option value="DISCREPANCY_HOLD">Discrepancy Hold Only</option>
-                  </Select>
-                </div>
-
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5 pt-1 sm:pt-0">
                 {/* Origin Warehouse (if authorized to see sources) */}
                 {canSeeSource && (
                   <div>
@@ -791,7 +704,7 @@ export function ShipmentsList() {
                 disabled={confirmReceiptMutation.isPending}
                 isLoading={confirmReceiptMutation.isPending}
               >
-                Confirm Receipt &amp; Post to Ledger
+                Submit receipt for approval
               </Button>
             </div>
           </form>

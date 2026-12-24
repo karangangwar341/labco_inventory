@@ -84,36 +84,33 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
     <div className="space-y-5">
       <PageHeader
         title={`Shipment${shipment.shipmentNumber ? ` ${shipment.shipmentNumber}` : ''}`}
-        description="Origin dispatch tracking and receiving audit verification."
         actions={
           <Link href="/shipments">
-            <Button variant="secondary" size="sm">← Back to Shipments</Button>
+            <Button variant="secondary" size="sm">← Shipments</Button>
           </Link>
         }
       />
 
       {/* Meta Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-white p-4 border border-[#dbe3ee] rounded-xl shadow-xs text-xs">
+      <div className={`grid grid-cols-2 ${canSeeSource ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 bg-white p-4 border border-[#dbe3ee] rounded-xl shadow-xs text-xs`}>
         <div>
           <span className="text-[#5b6678] block">Status</span>
           <StatusLabel status={shipment.status} />
         </div>
-        <div>
-          <span className="text-[#5b6678] block">Source Facility</span>
-          {canSeeSource ? (
-            <span className="font-semibold text-[#172033]">{shipment.sourceWarehouseName || shipment.sourceLocation?.warehouse?.name || 'Central Warehouse'}</span>
-          ) : (
-            <span className="font-mono text-xs text-[#5b6678] bg-[#f1f5f9] px-2 py-0.5 rounded border border-[#dbe3ee] inline-block">
-              [REDACTED]
+        {canSeeSource && (
+          <div>
+            <span className="text-[#5b6678] block">From Warehouse</span>
+            <span className="font-semibold text-[#172033]">
+              {shipment.sourceWarehouseName || shipment.sourceLocation?.warehouse?.name || 'Warehouse'}
             </span>
-          )}
-        </div>
+          </div>
+        )}
         <div>
           <span className="text-[#5b6678] block">Destination</span>
-          <span className="font-semibold text-[#172033]">{shipment.destinationName || shipment.destinationLocation?.project?.name || shipment.destinationLocation?.warehouse?.name || 'Destination Facility'}</span>
+          <span className="font-semibold text-[#172033]">{shipment.destinationName || shipment.destinationLocation?.project?.name || shipment.destinationLocation?.warehouse?.name || 'Destination'}</span>
         </div>
         <div>
-          <span className="text-[#5b6678] block">Dispatched Date</span>
+          <span className="text-[#5b6678] block">Sent Date</span>
           <span className="font-mono text-[#5b6678]">
             {shipment.dispatchedAt ? new Date(shipment.dispatchedAt).toLocaleDateString() : '—'}
           </span>
@@ -124,24 +121,26 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
       {isHold && (
         <div className="p-4 bg-[#fef3f2] border border-[#fee4e2] rounded-xl text-xs text-[#b42318] space-y-1">
           <div className="flex items-center gap-2 font-bold">
-            <span>⚠️</span>
-            <span>Discrepancy Hold Enforced</span>
+            <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>Short delivery — review required</span>
           </div>
           <p>
-            The confirmed received quantities are credited to the destination. The remaining quantities are awaiting one of two Super Admin decisions.
+            The received quantities are added to the destination. The missing quantities need a Super Admin decision.
           </p>
           {isSuperAdmin && (
             <div className="pt-3 mt-3 border-t border-[#fecdca] space-y-3 text-[#344054]">
-              <p className="font-semibold">Choose how to resolve every discrepancy on this shipment:</p>
+              <p className="font-semibold">Choose how to resolve this short delivery:</p>
               <label className="block space-y-1">
-                <span className="text-xs font-medium">Audit note (optional)</span>
+                <span className="text-xs font-medium">Note (optional)</span>
                 <textarea
                   value={resolutionNote}
                   onChange={(event) => setResolutionNote(event.target.value)}
                   maxLength={500}
                   rows={2}
                   className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm text-slate-900"
-                  placeholder="Add context for the audit record"
+                  placeholder="Add an optional note"
                 />
               </label>
               {resolutionMutation.error && (
@@ -178,7 +177,7 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
 
       {/* Line Items Table */}
       <div className="space-y-2">
-        <h3 className="text-xs font-bold text-[#172033]">Manifest Line Items</h3>
+        <h3 className="text-xs font-bold text-[#172033]">Items</h3>
         <Table>
           <TableHeader sticky>
             <tr>
@@ -204,11 +203,11 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                     {received !== undefined ? `${received} ${line.unitName || ''}` : '—'}
                   </TableCell>
                   <TableCell className="font-mono text-[#b42318]">
-                    {hasDiff ? `-${dispatched - (received ?? 0)} ${line.unitName || ''}` : `0 ${line.unitName || ''}`}
+                    {hasDiff ? `-${Number((dispatched - (received ?? 0)).toFixed(4))} ${line.unitName || ''}` : `0 ${line.unitName || ''}`}
                   </TableCell>
                   <TableCell>
                     <Badge variant={hasDiff ? 'danger' : 'success'}>
-                      {hasDiff ? (shipment.discrepancyResolution === 'MISSING' ? 'MARKED MISSING' : shipment.discrepancyResolution === 'CALCULATION_MISTAKE' ? 'RETURNED TO WAREHOUSE' : 'DISCREPANCY HOLD') : 'VERIFIED IN FULL'}
+                      {hasDiff ? (shipment.discrepancyResolution === 'MISSING' ? 'Marked missing' : shipment.discrepancyResolution === 'CALCULATION_MISTAKE' ? 'Returned to warehouse' : 'Needs review') : 'Received in full'}
                     </Badge>
                   </TableCell>
                 </TableRow>

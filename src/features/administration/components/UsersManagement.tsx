@@ -15,6 +15,7 @@ import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { administrationService, UserAccount } from '../administration.service';
 import { queryKeys } from '../../../lib/query/query-keys';
+import { formatRoleLabel, formatStatusLabel } from '../../../lib/format/labels';
 
 export function UsersManagement() {
   const queryClient = useQueryClient();
@@ -102,7 +103,7 @@ export function UsersManagement() {
     mutationFn: administrationService.disableUser,
     onSuccess: async () => {
       await refreshUsers();
-      setNotice('Account disabled and active sessions revoked.');
+      setNotice('Account disabled and signed out everywhere.');
       setActionError(null);
     },
     onError: (error) => setActionError(error instanceof Error ? error.message : 'Could not disable the account.'),
@@ -115,7 +116,7 @@ export function UsersManagement() {
       await refreshUsers();
       setResetTarget(null);
       setResetPassword('');
-      setNotice('Password reset and active sessions revoked.');
+      setNotice('Password reset and signed out everywhere.');
       setActionError(null);
     },
     onError: (error) => setActionError(error instanceof Error ? error.message : 'Could not reset the password.'),
@@ -322,14 +323,14 @@ export function UsersManagement() {
                       size="sm"
                       className="whitespace-nowrap text-[10px]"
                     >
-                      {user.role.replaceAll('_', ' ')}
+                      {formatRoleLabel(user.role)}
                     </Badge>
                     <Badge
                       variant={user.status === 'ACTIVE' ? 'success' : user.status === 'DISABLED' ? 'danger' : 'warning'}
                       size="sm"
                       className="whitespace-nowrap text-[10px]"
                     >
-                      {user.status.replaceAll('_', ' ')}
+                      {formatStatusLabel(user.status)}
                     </Badge>
                   </div>
                 </div>
@@ -338,18 +339,15 @@ export function UsersManagement() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50/70 p-2.5 rounded-lg border border-slate-100">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-0.5">
-                      Assigned Facility / Scope
+                      Assigned Location
                     </span>
                     <div className="font-medium text-slate-800 flex items-center gap-1.5">
-                      <span>
-                        {user.role === 'SUPER_ADMIN' ? '🏢' : user.role === 'STORE_ADMIN' ? '🏭' : '📁'}
-                      </span>
                       <span className="truncate">
                         {user.role === 'STORE_ADMIN'
                           ? user.managedWarehouses && user.managedWarehouses.length > 0
                             ? user.managedWarehouses.map((w) => w.name).join(', ')
                             : user.warehouse?.name ?? 'Unassigned'
-                          : user.project?.name ?? (user.role === 'SUPER_ADMIN' ? 'Company-wide (All Depots)' : 'Unassigned')}
+                          : user.project?.name ?? (user.role === 'SUPER_ADMIN' ? 'All locations' : 'Unassigned')}
                       </span>
                     </div>
                   </div>
@@ -373,7 +371,7 @@ export function UsersManagement() {
                         )}
                         {user.address && (
                           <div className="text-[11px] text-slate-500 truncate" title={user.address}>
-                            📍 {user.address}
+                            {user.address}
                           </div>
                         )}
                       </div>
@@ -472,7 +470,7 @@ export function UsersManagement() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <Badge variant={user.role === 'SUPER_ADMIN' ? 'purple' : user.role === 'STORE_ADMIN' ? 'primary' : 'neutral'}>
-                        {user.role.replaceAll('_', ' ')}
+                        {formatRoleLabel(user.role)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-xs text-slate-600">
@@ -505,7 +503,7 @@ export function UsersManagement() {
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <Badge variant={user.status === 'ACTIVE' ? 'success' : user.status === 'DISABLED' ? 'danger' : 'warning'}>
-                        {user.status.replaceAll('_', ' ')}
+                        {formatStatusLabel(user.status)}
                       </Badge>
                     </TableCell>
                     <TableCell>

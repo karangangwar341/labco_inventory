@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams, useRouter, usePathname, useParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@/lib/query/query-keys";
+import { formatMovementTypeLabel } from "@/lib/format/labels";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -529,7 +530,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
             }`}
         >
-          <span>⚙️  Manufacturing Runs</span>
+          <span>Production Runs</span>
           {production.length > 0 && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeTab === "MANUFACTURING"
@@ -550,7 +551,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
             }`}
         >
-          <span>Staff &amp; Workforce</span>
+          <span>Staff</span>
         </button>
 
         <button
@@ -561,7 +562,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
             }`}
         >
-          <span>Clinical Departments</span>
+          <span>Departments</span>
           {departments.size > 0 && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeTab === "DEPARTMENTS"
@@ -582,7 +583,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
             }`}
         >
-          <span>Inventory Ledger</span>
+          <span>Production Movements</span>
           {manufacturingMovements.length > 0 && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeTab === "LEDGER"
@@ -1265,10 +1266,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
                       <TableRow key={`${getText(row, "timestamp")}-${index}`}>
                         <TableCell>
                           <Badge variant="purple" size="sm">
-                            {getText(row, "transactionType").replace(
-                              "MANUFACTURING_",
-                              "Mfg ",
-                            )}
+                            {formatMovementTypeLabel(getText(row, "transactionType"))}
                           </Badge>
                         </TableCell>
                         <TableCell className="font-semibold text-slate-900">

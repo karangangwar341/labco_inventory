@@ -433,15 +433,15 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="⚡ Bulk Catalog & Taxonomy Manager"
-      description="Quickly register multiple products, categories, subcategories, brands, and project products directly into the database."
+      title="Bulk Import Catalog"
+      description="Add multiple products and categories at once."
       maxWidth="2xl"
     >
       <div className="space-y-5">
         {/* Scope Selector Header */}
         <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-slate-700">Target Database Scope:</span>
+            <span className="font-semibold text-slate-700">Add to:</span>
             {isSuperAdmin ? (
               <div className="inline-flex rounded-md shadow-sm">
                 <button
@@ -646,10 +646,10 @@ export function BulkCatalogModal({ isOpen, onClose, initialProjectId }: BulkCata
               <div className="space-y-2 border border-slate-200 rounded-lg overflow-hidden bg-white">
                 <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex items-center justify-between text-xs">
                   <span className="font-semibold text-slate-700">
-                    Preview: {parsedProducts.length} Items Ready to Create
+                    Preview: {parsedProducts.length} items ready to import
                   </span>
                   <span className="text-slate-500 text-[11px]">
-                    Immediate database insertion on submit
+                    Saves immediately when you click Import
                   </span>
                 </div>
                 <div className="max-h-56 overflow-auto">

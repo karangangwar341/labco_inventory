@@ -43,15 +43,9 @@ export function ProjectsManagement() {
     queryFn: administrationService.getProjects,
   });
 
-  const warehousesQuery = useQuery({
-    queryKey: queryKeys.administration.warehouses(),
-    queryFn: administrationService.getWarehouses,
-  });
-
   const refresh = async () =>
     Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.administration.projects() }),
-      queryClient.invalidateQueries({ queryKey: queryKeys.administration.warehouses() }),
     ]);
 
   const mutationOptions = {
@@ -78,7 +72,6 @@ export function ProjectsManagement() {
   });
 
   const projects = projectsQuery.data ?? [];
-  const warehouses = warehousesQuery.data ?? [];
   const busy =
     createProject.isPending ||
     updateProject.isPending;
@@ -144,61 +137,7 @@ export function ProjectsManagement() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <PageHeader
-        title="Projects &amp; Healthcare Labs"
-        actions={
-          <Link href="/admin/warehouses">
-            <Button variant="secondary">
-              Go to Warehouses →
-            </Button>
-          </Link>
-        }
-      />
-
-      {/* KPI Overview Metrics */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="space-y-0.5">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Total Projects
-              </span>
-              <div className="text-xl font-bold font-mono text-slate-900">
-                {projectsQuery.isLoading ? '—' : projects.length}
-              </div>
-              <p className="text-[11px] text-slate-500">
-                {projects.filter((c) => c.status !== 'INACTIVE').length} active lab organizations
-              </p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
-          </CardContent>
-        </Card>
-
-
-
-        <Card>
-          <CardContent className="p-4 flex items-center justify-between">
-            <div className="space-y-0.5">
-              <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Inactive Accounts
-              </span>
-              <div className="text-xl font-bold font-mono text-slate-900">
-                {projectsQuery.isLoading ? '—' : projects.filter((c) => c.status === 'INACTIVE').length}
-              </div>
-              <p className="text-[11px] text-slate-500">Disabled or archived</p>
-            </div>
-            <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center">
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-              </svg>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <PageHeader title="Projects" />
 
       {/* Notifications */}
       {notice && (
@@ -229,10 +168,7 @@ export function ProjectsManagement() {
       {/* Create Project Card */}
       <Card>
         <CardHeader>
-          <CardTitle>Register New Project Organization</CardTitle>
-          <CardDescription>
-            Onboard a new diagnostic lab or clinical partner account.
-          </CardDescription>
+          <CardTitle>Add Project</CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleCreate} className="space-y-3">
@@ -259,7 +195,7 @@ export function ProjectsManagement() {
             {/* Catalog Seeding Strategy */}
             <div className="pt-2 border-t border-slate-100 space-y-2">
               <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">
-                Catalog Seeding Strategy:
+                Starting product list
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <label
@@ -277,8 +213,8 @@ export function ProjectsManagement() {
                     className="mt-0.5 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                   <div>
-                    <div className="font-semibold text-slate-800">Blank Slate</div>
-                    <div className="text-[11px] text-slate-500">Do not seed. Project starts fresh with empty catalog.</div>
+                    <div className="font-semibold text-slate-800">Start empty</div>
+                    <div className="text-[11px] text-slate-500">Add products later.</div>
                   </div>
                 </label>
 
@@ -297,8 +233,8 @@ export function ProjectsManagement() {
                     className="mt-0.5 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                   <div>
-                    <div className="font-semibold text-slate-800">All Company Items</div>
-                    <div className="text-[11px] text-slate-500">Automatically copy all approved company templates into project.</div>
+                    <div className="font-semibold text-slate-800">Copy all company products</div>
+                    <div className="text-[11px] text-slate-500">Includes all approved items.</div>
                   </div>
                 </label>
 
@@ -322,10 +258,10 @@ export function ProjectsManagement() {
                     className="mt-0.5 text-blue-600 focus:ring-blue-500 cursor-pointer"
                   />
                   <div>
-                    <div className="font-semibold text-slate-800">Select Categories / Products</div>
+                    <div className="font-semibold text-slate-800">Pick specific products</div>
                     <div className="text-[11px] text-slate-500">
                       {customSeedProductIds.length > 0 || customSeedCategoryIds.length > 0
-                        ? `${customSeedCategoryIds.length} categories, ${customSeedProductIds.length} products to seed`
+                        ? `${customSeedCategoryIds.length} categories, ${customSeedProductIds.length} products selected`
                         : 'Choose specific categories and products.'}
                     </div>
                   </div>
@@ -387,10 +323,14 @@ export function ProjectsManagement() {
             </div>
           }
         >
-          <CardTitle>Project Directory</CardTitle>
-          <CardDescription>
-            Registered project accounts and diagnostic facilities. Supplies can be transferred directly from any warehouse depot.
-          </CardDescription>
+          <div className="flex items-center gap-2.5">
+            <CardTitle>All Projects</CardTitle>
+            {!projectsQuery.isLoading && projects.length > 0 && (
+              <span className="text-xs text-slate-500">
+                {projects.filter((c) => c.status !== 'INACTIVE').length} active of {projects.length}
+              </span>
+            )}
+          </div>
         </CardHeader>
 
         <CardContent className="p-0">
@@ -411,11 +351,11 @@ export function ProjectsManagement() {
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-sm font-semibold text-slate-900">{project.name}</h4>
-                          <Badge variant={isInactive ? 'neutral' : 'success'} size="sm">
-                            {project.status ?? 'ACTIVE'}
+                          <Badge variant={isInactive ? 'neutral' : 'success'} size="sm" withDot>
+                            {isInactive ? 'Inactive' : 'Active'}
                           </Badge>
                           <Badge variant={project.aiFeatureEnabled === false ? 'neutral' : 'primary'} size="sm">
-                            {project.aiFeatureEnabled === false ? 'AI Off' : 'AI Enabled'}
+                            {project.aiFeatureEnabled === false ? 'Scanning off' : 'Bill scanning on'}
                           </Badge>
                         </div>
                       </div>
@@ -434,7 +374,7 @@ export function ProjectsManagement() {
                           onClick={() => setCloneProjectTarget({ id: project.id, name: project.name })}
                           className="text-xs flex-1 sm:flex-initial justify-center"
                         >
-                          Transfer Catalog
+                          Copy Products
                         </Button>
                         <Button
                           variant="secondary"

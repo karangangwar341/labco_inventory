@@ -2,7 +2,7 @@ import { BackupsView } from '@/features/backups/components/BackupsView';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 
 export const metadata = {
-  title: 'Resiliency & Disaster Recovery | Labco Operations',
+  title: 'Backups | Labco Operations',
 };
 
 export default function BackupsPage() {

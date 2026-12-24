@@ -130,60 +130,13 @@ export function UnitsDirectory() {
 
   return (
     <div className="space-y-6">
-      {/* Top Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4">
-        <Card className="bg-gradient-to-br from-blue-50/70 to-white border-blue-200/80 shadow-2xs">
-          <CardContent className="p-3 sm:p-4">
-            <div className="text-[11px] sm:text-xs font-semibold text-blue-900">Total Units</div>
-            <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900">
-              {stats.total}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500">units</span>
-            </div>
-            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate">Measurement templates</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-indigo-50/70 to-white border-indigo-200/80 shadow-2xs">
-          <CardContent className="p-3 sm:p-4">
-            <div className="text-[11px] sm:text-xs font-semibold text-indigo-900">Standard Presets</div>
-            <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900">
-              {stats.presets}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500">built-in</span>
-            </div>
-            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate">Core warehouse units</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-purple-50/70 to-white border-purple-200/80 shadow-2xs">
-          <CardContent className="p-3 sm:p-4">
-            <div className="text-[11px] sm:text-xs font-semibold text-purple-900">Custom Units</div>
-            <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900">
-              {stats.custom}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500">custom</span>
-            </div>
-            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate">Added by Super Admin</p>
-          </CardContent>
-        </Card>
-
-        <Card className="bg-gradient-to-br from-emerald-50/70 to-white border-emerald-200/80 shadow-2xs">
-          <CardContent className="p-3 sm:p-4">
-            <div className="text-[11px] sm:text-xs font-semibold text-emerald-900">Catalog In-Use</div>
-            <div className="mt-1 text-xl sm:text-2xl font-bold text-slate-900">
-              {stats.inUse}{' '}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500">referenced</span>
-            </div>
-            <p className="mt-0.5 sm:mt-1 text-[10px] sm:text-[11px] text-slate-500 truncate">Used in active products</p>
-          </CardContent>
-        </Card>
-      </div>
-
       {/* Main Header & Controls */}
       <Card className="border-slate-200">
         <CardHeader className="pb-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:m-3">
             <div>
               <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span>📏 Standard Measurement Units Directory</span>
+                <span>Units</span>
                 <span className="text-xs font-semibold px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full">
                   {filteredUnits.length}
                 </span>
@@ -291,9 +244,8 @@ export function UnitsDirectory() {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-slate-900 truncate flex items-center gap-1.5">
-                            <span>{catStyle.icon}</span>
-                            <span>{unit.name}</span>
+                          <h4 className="text-sm font-bold text-slate-900 truncate">
+                            {unit.name}
                           </h4>
                         </div>
 
@@ -301,7 +253,7 @@ export function UnitsDirectory() {
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold border ${catStyle.bg} ${catStyle.text} ${catStyle.border}`}
                           >
-                            {unit.category}
+                            {CATEGORY_LABELS[unit.category as CategoryFilter] ?? unit.category}
                           </span>
                           {isPreset ? (
                             <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">

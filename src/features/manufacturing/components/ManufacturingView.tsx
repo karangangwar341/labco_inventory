@@ -1104,7 +1104,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
 
                       <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                         <span>
-                          BOM Ingredients: {r.inputLines?.length || 0} line items
+                          Ingredients: {r.inputLines?.length || 0} item{(r.inputLines?.length || 0) === 1 ? '' : 's'}
                         </span>
                         <div className="flex items-center gap-2">
                           <span className="text-indigo-600 font-semibold">
@@ -1142,7 +1142,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                         size="sm"
                         onClick={() => handleReRunFromRunId(selectedRun.id)}
                       >
-                        ⚡ Re-Run
+                        Re-Run
                       </Button>
                     </div>
 
@@ -1159,7 +1159,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                             const avail = stock?.availableQty ?? 0;
                             return (
                               <span className="text-[11px] text-slate-500">
-                                Existing warehouse stock:{" "}
+                                Existing stock:{" "}
                                 <strong className={avail > 0 ? "text-emerald-700" : "text-slate-600"}>
                                   {avail.toLocaleString()} {stock?.unit || "units"}
                                 </strong>
@@ -1220,9 +1220,9 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <h4 className="text-xs font-bold text-slate-800">
-                          Bill of Materials (BOM Deductions)
+                          Ingredients Required
                         </h4>
-                        <span className="text-[10px] text-slate-500">Warehouse Stock vs Required</span>
+                        <span className="text-[10px] text-slate-500">Available vs Required</span>
                       </div>
                       <div className="space-y-1.5">
                         {selectedRun.inputLines && selectedRun.inputLines.length > 0 ? (
@@ -1299,7 +1299,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                             submitMutation.mutate(selectedRun.id);
                           }}
                         >
-                          Execute & Post Run
+                          Submit for Approval
                         </Button>
                       </div>
                     )}
@@ -1329,7 +1329,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                               approveMutation.mutate(selectedRun.id);
                             }}
                           >
-                            ✓ Approve & Post Inventory
+                            Approve
                           </Button>
                         </div>
                       </div>

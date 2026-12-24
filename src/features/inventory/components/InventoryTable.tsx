@@ -310,29 +310,14 @@ export function InventoryTable() {
         }
       />
 
-      {/* KPI Summary Cards */}
-      <div className="grid gap-2 sm:gap-3 grid-cols-2 lg:grid-cols-4">
+      {/* KPI Summary Cards (counts only — no mixed-unit sums) */}
+      <div className="grid gap-2 sm:gap-3 grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-white p-2.5 sm:p-4 shadow-2xs">
-          <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">Raw Material Products</p>
+          <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">Products</p>
           <p className="mt-1 text-lg sm:text-2xl font-bold text-slate-900">{summary.products}</p>
-          <p className="hidden sm:block mt-0.5 text-[11px] text-slate-400">In company warehouses</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-2.5 sm:p-4 shadow-2xs">
-          <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">Available Quantity</p>
-          <p className="mt-1 text-lg sm:text-2xl font-bold text-emerald-600">
-            {summary.available.toLocaleString()}
-          </p>
-          <p className="hidden sm:block mt-0.5 text-[11px] text-slate-400">Ready for dispatch & formulation</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-2.5 sm:p-4 shadow-2xs">
-          <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">Reserved for Requests</p>
-          <p className="mt-1 text-lg sm:text-2xl font-bold text-amber-600">
-            {summary.reserved.toLocaleString()}
-          </p>
-          <p className="hidden sm:block mt-0.5 text-[11px] text-slate-400">Locked in approved orders</p>
-        </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-2.5 sm:p-4 shadow-2xs">
-          <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">Low Stock Warnings</p>
+          <p className="text-[10px] sm:text-xs font-medium text-slate-500 truncate">Low Stock</p>
           <p
             className={`mt-1 text-lg sm:text-2xl font-bold ${
               summary.lowStock > 0 ? 'text-rose-600' : 'text-slate-900'
@@ -340,12 +325,11 @@ export function InventoryTable() {
           >
             {summary.lowStock}
           </p>
-          <p className="hidden sm:block mt-0.5 text-[11px] text-slate-400">Below minimum threshold</p>
         </div>
       </div>
 
-      {/* Warehouse-wise Quick Filter Tabs (when user manages or has access to multiple warehouses) */}
-      {warehouseLocations.length > 1 && (
+      {/* Warehouse Quick Filter Tabs (when user manages multiple warehouses) */}
+      {warehouseLocations.length > 1 && warehouseLocations.length <= 4 && (
         <div className="flex items-center gap-1.5 p-1.5 bg-slate-100 rounded-xl border border-slate-200/80 overflow-x-auto text-xs">
           <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-2 shrink-0">
             Warehouse:
@@ -359,7 +343,7 @@ export function InventoryTable() {
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
             }`}
           >
-            All Assigned ({warehouseLocations.length})
+            All ({warehouseLocations.length})
           </button>
           {warehouseLocations.map((loc) => (
             <button
@@ -414,24 +398,26 @@ export function InventoryTable() {
           </button>
         </div>
 
-        {/* Dropdown Filters: Collapsible on mobile, 4-col on desktop */}
-        <div className={`${showMobileFilters ? 'grid' : 'hidden'} sm:grid gap-2 sm:gap-2.5 grid-cols-2 lg:grid-cols-4`}>
-          {/* Warehouse Filter (Only warehouses, no projects) */}
-          <div>
-            <Select
-              size="sm"
-              aria-label="Filter by warehouse"
-              value={selectedWarehouse}
-              onChange={(e) => setSelectedWarehouse(e.target.value)}
-            >
-              <option value="ALL">All Warehouses ({warehouseLocations.length})</option>
-              {warehouseLocations.map((loc) => (
-                <option key={loc.id} value={loc.id}>
-                  {loc.name}
-                </option>
-              ))}
-            </Select>
-          </div>
+        {/* Dropdown Filters: Collapsible on mobile */}
+        <div className={`${showMobileFilters ? 'grid' : 'hidden'} sm:grid gap-2 sm:gap-2.5 grid-cols-2 ${warehouseLocations.length > 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
+          {/* Warehouse Filter (shown as dropdown only when > 4 warehouses) */}
+          {warehouseLocations.length > 4 && (
+            <div>
+              <Select
+                size="sm"
+                aria-label="Filter by warehouse"
+                value={selectedWarehouse}
+                onChange={(e) => setSelectedWarehouse(e.target.value)}
+              >
+                <option value="ALL">All Warehouses ({warehouseLocations.length})</option>
+                {warehouseLocations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
 
           {/* Category Filter */}
           <div>
@@ -564,10 +550,7 @@ export function InventoryTable() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="font-bold text-xs text-slate-900 break-words">
-                          {balance.productName || 'Raw Material Product'}
-                        </span>
-                        <span className="inline-block px-1.5 py-0.2 rounded text-[9px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                          {balance.productKind ? balance.productKind.replace(/_/g, ' ') : 'Product'}
+                          {balance.productName || 'Product'}
                         </span>
                       </div>
                       {balance.brand && (
@@ -586,7 +569,9 @@ export function InventoryTable() {
                   {/* Location & Category Strip */}
                   <div className="flex items-center justify-between text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg">
                     <div className="flex items-center gap-1 truncate mr-2">
-                      <span>🏢</span>
+                      <svg className="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
+                      </svg>
                       <span className="font-medium text-slate-800 truncate">{balance.locationName || 'Warehouse'}</span>
                     </div>
                     <span className="shrink-0 font-medium text-slate-600">
@@ -647,10 +632,7 @@ export function InventoryTable() {
                         <div className="space-y-1">
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-slate-900">
-                              {balance.productName || 'Raw Material Product'}
-                            </span>
-                            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
-                              {balance.productKind ? balance.productKind.replace(/_/g, ' ') : 'Product'}
+                              {balance.productName || 'Product'}
                             </span>
                           </div>
                           {balance.brand && (

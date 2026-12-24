@@ -3,7 +3,7 @@ import { ManufacturingView } from '@/features/manufacturing/components/Manufactu
 import { RoleGuard } from '@/components/auth/RoleGuard';
 
 export const metadata = {
-  title: 'Manufacturing & BOM | Labco Operations',
+  title: 'Production | Labco Operations',
 };
 
 export default function ManufacturingPage() {

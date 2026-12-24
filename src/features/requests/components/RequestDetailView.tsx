@@ -18,6 +18,13 @@ import { EmptyState } from '../../../components/feedback/EmptyState';
 import { DeliveryChallanModal } from './DeliveryChallanModal';
 import { queryKeys } from '../../../lib/query/query-keys';
 import { invalidation } from '../../../lib/query/invalidation';
+import { StatusLabel } from '../../../components/data-display/StatusLabel';
+import {
+  formatConditionLabel,
+  formatPriorityLabel,
+  formatRequestTypeLabel,
+  formatStatusLabel,
+} from '../../../lib/format/labels';
 
 export function RequestDetailView({ requestId }: { requestId: string }) {
   const { user, role } = useAuth();
@@ -89,7 +96,10 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       await invalidation.afterRequestMutation(queryClient);
       setActionMsg({
         type: 'success',
-        text: 'Request sent for Super Admin approval.',
+        text:
+          submitted.status === 'APPROVED'
+            ? 'Request completed and stock updated.'
+            : 'Request sent for Super Admin approval.',
       });
     } catch (error) {
       setActionMsg({
@@ -177,32 +187,24 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
   const isProjectAdmin = user?.role === 'PROJECT_ADMIN';
 
-  const typeLabel =
-    isProjectAdmin
-      ? 'Inbound Restock'
-      : request.requestType === 'STOCK_IN'
-      ? 'Stock Arrival'
-      : request.requestType === 'DISPATCH' || request.requestType === 'STOCK_OUT'
-      ? 'Project Dispatch'
-      : request.requestType === 'TRANSFER'
-      ? 'Transfer'
-      : request.requestType || 'Movement';
+  const isStockIn = (request.requestType || '').toUpperCase().includes('STOCK_IN');
+  const typeLabel = formatRequestTypeLabel(request.requestType);
 
-  const originName =
-    isProjectAdmin
-      ? 'Central Supply'
-      : request.sourceLocation?.warehouse?.name ||
-        request.sourceLocation?.project?.name ||
-        request.sourceType ||
-        (request.requestType === 'STOCK_IN' ? 'Supplier' : 'Warehouse');
+  const originName = isProjectAdmin
+    ? isStockIn
+      ? 'Received stock'
+      : 'Project'
+    : request.sourceLocation?.warehouse?.name ||
+      request.sourceLocation?.project?.name ||
+      (isStockIn ? 'Supplier' : 'Warehouse');
 
   const destinationName =
     request.destinationLocation?.project?.name ||
     request.destinationLocation?.warehouse?.name ||
     request.project?.name ||
-    (request.requestType === 'STOCK_IN' ? 'Warehouse Stock' : 'Project Store');
+    (isStockIn ? 'Stock' : 'Project');
 
-  const totalUnits = request.lines.reduce((sum, l) => sum + Number(l.quantity || 0), 0);
+  const showChallanButton = !isStockIn && !isDraft && !isRejected;
 
   return (
     <div className="space-y-4 max-w-5xl">
@@ -213,41 +215,26 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
             <h1 className="text-lg font-bold text-slate-900 tracking-tight">
               Stock Request {reqNumber}
             </h1>
-            <Badge
-              variant={
-                isApproved
-                  ? 'success'
-                  : isPending
-                  ? 'warning'
-                  : isRejected
-                  ? 'danger'
-                  : 'neutral'
-              }
-              size="sm"
-              withDot
-            >
-              {request.status.replaceAll('_', ' ')}
-            </Badge>
+            <StatusLabel status={request.status} />
           </div>
-          <p className="text-xs text-slate-500">
-            {typeLabel} · <strong className="text-slate-700">{originName}</strong> → <strong className="text-slate-700">{destinationName}</strong>
-          </p>
         </div>
 
         {/* Action Controls */}
         <div className="flex items-center gap-2 shrink-0">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setShowChallanModal(true)}
-            className="flex items-center gap-1.5 text-blue-700 border-blue-200 hover:bg-blue-50 font-medium"
-            title="View, print, download, or share Delivery Challan / Dispatch Receipt"
-          >
-            <svg className="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
-            </svg>
-            <span>Delivery Challan</span>
-          </Button>
+          {showChallanButton && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowChallanModal(true)}
+              className="flex items-center gap-1.5 text-blue-700 border-blue-200 hover:bg-blue-50 font-medium"
+              title="View, print, download, or share Delivery Challan"
+            >
+              <svg className="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+              </svg>
+              <span>Delivery Challan</span>
+            </Button>
+          )}
 
           <Link href="/requests">
             <Button variant="secondary" size="sm">
@@ -283,7 +270,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                       setShowApproveModal(true);
                     }}
                   >
-                    ✓ Approve
+                    Approve
                   </Button>
                   <Button
                     variant="secondary"
@@ -294,7 +281,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                     }}
                     className="text-rose-700 border-rose-200 hover:bg-rose-50"
                   >
-                    ✕ Reject
+                    Reject
                   </Button>
                 </div>
               )}
@@ -326,7 +313,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       {/* 2. Compact Metadata Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-3 rounded-lg border border-slate-200/90 text-xs shadow-2xs">
         <div>
-          <span className="text-slate-400 block text-[11px]">Movement</span>
+          <span className="text-slate-400 block text-[11px]">Type</span>
           <span className="font-semibold text-slate-800">{typeLabel}</span>
         </div>
         <div>
@@ -338,13 +325,13 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <div>
           <span className="text-slate-400 block text-[11px]">Requested By</span>
           <span className="text-slate-700">
-            {request.requester?.username || request.requesterUsername || 'Store Staff'} · {new Date(request.createdAt).toLocaleDateString()}
+            {request.requester?.username || request.requesterUsername || 'Staff'} · {new Date(request.createdAt).toLocaleDateString()}
           </span>
         </div>
         <div>
-          <span className="text-slate-400 block text-[11px]">Total Volume</span>
+          <span className="text-slate-400 block text-[11px]">Total Items</span>
           <span className="font-semibold text-slate-900">
-            {request.lines.length} items · {totalUnits.toLocaleString()} units
+            {request.lines.length} item{request.lines.length === 1 ? '' : 's'}
           </span>
         </div>
       </div>
@@ -353,19 +340,18 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       {isPending && (
         <div className="py-2 px-3 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px] text-slate-600 flex items-center justify-between">
           <span>
-            ⏳ <strong>Pending Approval:</strong>{' '}
-            {isProjectAdmin
-              ? 'Your restock order has been received and is reserved for fulfillment.'
-              : 'Stock is reserved at the origin facility while this request is reviewed.'}
+            <strong>Pending approval:</strong>{' '}
+            {isStockIn
+              ? 'Stock is not added until this request is approved.'
+              : 'Quantity is held while this request is reviewed.'}
           </span>
-          <span className="text-slate-400 font-mono text-[10px]">Priority: {request.priority || 'NORMAL'}</span>
+          <span className="text-slate-500 text-[11px]">Priority: {formatPriorityLabel(request.priority)}</span>
         </div>
       )}
 
       {isRejected && (
         <div className="py-2 px-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
-          <span>⚠️</span>
-          <span><strong>Rejected:</strong> {request.rejectionReason || 'No reason specified'}</span>
+          <span><strong>Rejected:</strong> {request.rejectionReason || 'No reason provided'}</span>
         </div>
       )}
 
@@ -411,7 +397,7 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                   </TableCell>
 
                   <TableCell className="py-2">
-                    <span className="text-xs text-slate-600">{line.condition || 'USABLE'}</span>
+                    <span className="text-xs text-slate-600">{formatConditionLabel(line.condition)}</span>
                   </TableCell>
 
                   <TableCell align="right" numeric className="py-2 font-semibold text-slate-900 text-xs">
@@ -421,11 +407,11 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
                   <TableCell className="text-center py-2">
                     {isPending ? (
                       <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                        Reserved
+                        {isStockIn ? 'Pending' : 'Held'}
                       </span>
                     ) : isApproved ? (
                       <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                        Posted
+                        Completed
                       </span>
                     ) : (
                       <span className="text-slate-400 text-xs">—</span>
@@ -439,7 +425,6 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
 
         <div className="px-3.5 py-2 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-600 font-medium">
           <span>Total items: {request.lines.length}</span>
-          <span>Sum Quantity: <strong className="text-slate-900">{totalUnits.toLocaleString()} units</strong></span>
         </div>
       </div>
 
@@ -453,13 +438,13 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
       {/* Approval history if decided */}
       {request.approvals && request.approvals.length > 0 && (
         <div className="p-3 bg-white rounded-lg border border-slate-200 text-xs space-y-1.5">
-          <span className="font-semibold text-slate-700 block text-[11px] uppercase tracking-wider font-mono">
-            Audit Decision
+          <span className="font-semibold text-slate-700 block text-xs">
+            Decision History
           </span>
           {request.approvals.map((app) => (
             <div key={app.id} className="flex items-center justify-between text-slate-600">
               <span>
-                <strong>{app.decision}</strong> by {app.approver?.username || 'Super Admin'}
+                <strong>{formatStatusLabel(app.decision)}</strong> by {app.approver?.username || 'Super Admin'}
                 {app.reason ? ` · "${app.reason}"` : ''}
               </span>
               <span className="text-[11px] text-slate-400 font-mono">
@@ -475,7 +460,11 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         isOpen={showApproveModal}
         onClose={() => setShowApproveModal(false)}
         title={`Approve Request ${reqNumber}`}
-        description="Approving this request will immediately post stock deduction and finalize inventory."
+        description={
+          isStockIn
+            ? 'Approving adds these items to stock immediately.'
+            : 'Approving deducts these items from stock immediately.'
+        }
       >
         <div className="space-y-3 text-xs">
           <div className="space-y-1">
@@ -558,7 +547,9 @@ export function RequestDetailView({ requestId }: { requestId: string }) {
         <div className="space-y-4 pt-2 text-xs text-slate-600">
           <p>
             {request?.status === 'PENDING_APPROVAL'
-              ? 'Cancel this request? Any held/reserved stock will be released immediately.'
+              ? isStockIn
+                ? 'Cancel this request?'
+                : 'Cancel this request? Any held stock will be released.'
               : 'Are you sure you want to cancel this draft?'}
           </p>
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">

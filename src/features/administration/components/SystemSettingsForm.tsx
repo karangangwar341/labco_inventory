@@ -228,7 +228,7 @@ export function SystemSettingsForm() {
               const [group, field] = key.split('.');
               const enabled = field
                 ? Boolean((draft.approvalRequirements[group as 'stockRequests' | 'imports'] as Record<string, boolean>)[field])
-                : Boolean(draft.approvalRequirements[group as 'shipmentReceipt' | 'manufacturing' | 'departmentIssue' | 'departmentReturn']);
+                : Boolean(draft.approvalRequirements[group as 'shipmentReceipt' | 'manufacturing' | 'departmentIssue' | 'departmentReturn' | 'processLog']);
               return (
                 <div key={key} className="p-2.5 rounded-lg border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors">
                   <label className="flex items-start gap-2.5 text-sm font-medium text-[#172033] cursor-pointer">
@@ -241,7 +241,7 @@ export function SystemSettingsForm() {
                     <div>
                       <span>{label}</span>
                       <p className="text-[11px] font-normal text-slate-500 mt-0.5">
-                        {enabled ? 'Requires Super Admin review' : 'Automatic approval & posting'}
+                        {enabled ? 'Requires Super Admin review' : 'Updates stock immediately'}
                       </p>
                     </div>
                   </label>
@@ -254,7 +254,7 @@ export function SystemSettingsForm() {
         <section className="space-y-3 rounded-xl border border-[#dbe3ee] bg-white p-4">
           <div>
             <h2 className="text-base font-semibold text-[#172033]">Shipment receipt confirmation</h2>
-            <p className="mt-1 text-sm text-[#5b6678]">When enabled, an approved dispatch waits for the project to confirm the received quantities. When disabled, stock transfers to the project atomically when the dispatch is approved.</p>
+            <p className="mt-1 text-sm text-[#5b6678]">When enabled, a sent dispatch waits for the project to confirm what arrived. When disabled, stock moves to the project right away when approved.</p>
           </div>
           <label className="flex min-h-11 items-center gap-3 text-sm text-[#172033]">
             <input type="checkbox" checked={draft.receiptConfirmationEnabled} onChange={(event) => setDraft({ ...draft, receiptConfirmationEnabled: event.target.checked })} />
@@ -263,7 +263,7 @@ export function SystemSettingsForm() {
         </section>
 
         <section className="space-y-3 rounded-xl border border-[#dbe3ee] bg-white p-4">
-          <div><h2 className="text-base font-semibold text-[#172033]">Notification sound</h2><p className="mt-1 text-sm text-[#5b6678]">Sound is off by default.</p></div>
+          <div><h2 className="text-base font-semibold text-[#172033]">Notification sound</h2></div>
           <label className="flex min-h-11 items-center gap-3 text-sm text-[#172033]"><input type="checkbox" checked={draft.soundEnabled} onChange={(event) => setDraft({ ...draft, soundEnabled: event.target.checked })} />Play sound for in-app notifications</label>
         </section>
 
@@ -279,7 +279,7 @@ export function SystemSettingsForm() {
               href="/catalog?tab=UNITS"
               className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors border border-blue-200 shrink-0"
             >
-              <span>📏 Open Units Directory →</span>
+              <span>Open Units →</span>
             </Link>
           </div>
         </section>
@@ -309,13 +309,13 @@ export function SystemSettingsForm() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
               </svg>
               <h2 className="text-sm font-semibold text-slate-900">
-                Advanced: AI Provider Settings
+                Bill &amp; Invoice Scanning
               </h2>
             </div>
             <p className="mt-0.5 pl-6 text-xs text-slate-500">
               {showAiSettings
-                ? 'Configure Google Gemini, OpenAI (ChatGPT), or OpenRouter models and API keys.'
-                : 'Click to expand Gemini, ChatGPT, and OpenRouter configuration.'}
+                ? 'Choose a scanning service and manage saved keys.'
+                : 'Click to configure automatic bill scanning.'}
             </p>
           </div>
           {aiSettingsQuery.data && (
@@ -348,7 +348,7 @@ export function SystemSettingsForm() {
         {aiNotice && <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] p-3 text-xs text-[#18794e]">{aiNotice}</div>}
         {aiError && <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] p-3 text-xs text-[#b42318]">{aiError}</div>}
         <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs text-blue-900">
-          <span className="font-semibold">Security:</span> Saved API keys are encrypted server-side with AES-256-GCM, write-only (never sent back to the browser or stored in browser storage), redacted from backup exports, and restricted to Super Admins. For zero-browser exposure, set <code className="font-mono">GEMINI_API_KEY</code>, <code className="font-mono">OPENAI_API_KEY</code>, or <code className="font-mono">OPENROUTER_API_KEY</code> directly in your server environment variables.
+          Saved keys are hidden after saving and are never included in backups.
         </div>
         {aiTestResult && (
           <div
@@ -383,9 +383,9 @@ export function SystemSettingsForm() {
                 className="mt-0.5 rounded border-slate-300 text-blue-600 h-4 w-4 shrink-0"
               />
               <div>
-                <span>Text-Only OCR Mode (Save Tokens — No Image Sent)</span>
+                <span>Send text only (lower cost)</span>
                 <p className="text-[11px] font-normal text-slate-500 mt-0.5">
-                  Extracts text locally in the browser (PDF text / Tesseract OCR) and sends only text to ChatGPT/Gemini (~2,500–3,500 tokens, zero image tokens).
+                  Reads text on your device before scanning instead of sending the full image.
                 </p>
               </div>
             </label>
@@ -393,18 +393,18 @@ export function SystemSettingsForm() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Active Provider Strategy
+              Scanning service
             </label>
             <Select
               value={providerPreference}
               onChange={(e) => setProviderPreference(e.target.value as AiProviderPreference)}
               className="font-medium"
             >
-              <option value="AUTO">Auto: Use Gemini if key present → ChatGPT → OpenRouter → Local OCR</option>
-              <option value="GEMINI">Prefer Google Gemini (fallback to OpenRouter/Local)</option>
-              <option value="OPENAI">Prefer OpenAI / ChatGPT (fallback to Gemini/OpenRouter/Local)</option>
-              <option value="OPENROUTER">Prefer OpenRouter (fallback to Local OCR)</option>
-              <option value="LOCAL">Local OCR &amp; Fuzzy Matching Only (Disable External AI)</option>
+              <option value="AUTO">Automatic (recommended)</option>
+              <option value="GEMINI">Google Gemini</option>
+              <option value="OPENAI">ChatGPT (OpenAI)</option>
+              <option value="OPENROUTER">OpenRouter</option>
+              <option value="LOCAL">Basic offline scan only</option>
             </Select>
           </div>
         </div>
