@@ -147,9 +147,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void clearOfflineSnapshots();
     authService.logout();
     if (typeof window !== 'undefined') {
+      // Explicit logout should always return to a clean /login without carrying
+      // the previous user's page into ?redirect=... for the next account.
       window.dispatchEvent(
         new CustomEvent('session_unauthorized', { detail: { isReplaced: false } }),
       );
+      window.location.replace('/login');
     }
   }, []);
 

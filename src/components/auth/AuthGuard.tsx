@@ -27,7 +27,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       const fullPath = searchParams?.toString()
         ? `${pathname}?${searchParams.toString()}`
         : pathname;
-      const redirectUrl = `/login?redirect=${encodeURIComponent(fullPath || '/')}`;
+      // Avoid carrying restricted/admin paths back into login redirects for another user
+      const isCleanRedirect = fullPath && fullPath !== '/' && !fullPath.startsWith('/login');
+      const redirectUrl = isCleanRedirect
+        ? `/login?redirect=${encodeURIComponent(fullPath)}`
+        : '/login';
       router.replace(redirectUrl);
     }
   }, [isHydrated, isLoading, isAuthenticated, user, router, pathname, searchParams]);
@@ -40,7 +44,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           <div className="w-9 h-9 rounded-lg bg-[#2563eb] text-white font-bold flex items-center justify-center mx-auto text-sm">
             L
           </div>
-          <LoadingState message="Verifying session credentials..." />
+          <LoadingState message="Loading..." />
         </div>
       </div>
     );

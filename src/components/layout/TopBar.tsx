@@ -116,11 +116,15 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
     }
   };
 
-  // Active domain and its sub-navigation items
+  // Active domain and its sub-navigation items (never expose tabs for unauthorized domains)
   const activeDomain = getActiveDomain(pathname);
-  const visibleSubItems = (activeDomain?.subItems || []).filter(
-    (item: SubNavItem) => !item.roles || (role && item.roles.includes(role))
-  );
+  const canAccessDomain =
+    !activeDomain?.roles || Boolean(role && activeDomain.roles.includes(role));
+  const visibleSubItems = canAccessDomain
+    ? (activeDomain?.subItems || []).filter(
+        (item: SubNavItem) => !item.roles || (role && item.roles.includes(role)),
+      )
+    : [];
 
   return (
     <header className="print:hidden sticky top-0 z-20 flex h-16 min-w-0 items-center justify-between gap-1 border-b border-slate-200/80 bg-white/95 px-2 backdrop-blur-md transition-colors sm:gap-3 sm:px-6 lg:px-8">
@@ -140,13 +144,14 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
 
         <div className="flex min-w-0 items-center gap-1 sm:gap-2">
           <span className="max-w-[8.5rem] truncate font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400 sm:max-w-none sm:text-xs sm:tracking-wider">
-            {activeDomain?.label || 'Workspace'}
+            {canAccessDomain ? activeDomain?.label || 'Workspace' : 'Workspace'}
           </span>
           <span className="hidden text-slate-300 sm:inline">/</span>
         </div>
       </div>
 
       {/* 2. Middle Region: SUB-NAVIGATION BAR (Contextual to active main domain) */}
+      {visibleSubItems.length > 0 && (
       <nav
         aria-label={`${activeDomain?.label || 'Module'} Sub-Navigation`}
         className="hidden md:flex items-center gap-1.5 px-3 py-1 bg-slate-100/70 border border-slate-200/60 rounded-xl"
@@ -190,6 +195,7 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
           );
         })}
       </nav>
+      )}
 
       {/* 3. Right Region: Actions + Operational Status + Notification Bell + Role */}
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">

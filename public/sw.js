@@ -1,10 +1,17 @@
-const CACHE_NAME = 'labco-wms-shell-v1';
+const CACHE_NAME = 'labco-wms-shell-v2';
 const APP_SHELL_URLS = [
   '/',
   '/processes',
   '/departments',
+  '/requests',
   '/requests/new',
   '/staff',
+  '/inventory',
+  '/catalog',
+  '/shipments',
+  '/manufacturing',
+  '/reports',
+  '/help',
   '/login',
 ];
 

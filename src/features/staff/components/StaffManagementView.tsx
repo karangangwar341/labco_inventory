@@ -25,6 +25,8 @@ import { LoadingState } from '@/components/feedback/LoadingState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { enqueueOfflineAction, isNavigatorOnline, isOfflineNetworkError } from '@/lib/offline/sync-engine';
+import { getOfflineSnapshot, saveOfflineSnapshot } from '@/lib/offline/offline-db';
+import { StepCompleteBanner } from '@/components/feedback/StepCompleteBanner';
 
 type ActiveTab = 'STAFF' | 'LOGS';
 
@@ -94,6 +96,45 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
   const [tasksCompleted, setTasksCompleted] = useState('');
   const [workNotes, setWorkNotes] = useState('');
   const [logFormError, setLogFormError] = useState<string | null>(null);
+  const [workLogNotice, setWorkLogNotice] = useState<string | null>(null);
+
+  const draftKey = loggingWorkStaff && user?.id ? `labco_worklog_draft_${user.id}_${loggingWorkStaff.id}` : null;
+
+  // Restore unsaved daily work log draft after refresh/reload
+  useEffect(() => {
+    if (!draftKey || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        logDate?: string;
+        shiftType?: string;
+        hoursWorked?: string;
+        tasksCompleted?: string;
+        workNotes?: string;
+      };
+      if (saved.logDate) setLogDate(saved.logDate);
+      if (saved.shiftType) setShiftType(saved.shiftType);
+      if (saved.hoursWorked) setHoursWorked(saved.hoursWorked);
+      if (typeof saved.tasksCompleted === 'string') setTasksCompleted(saved.tasksCompleted);
+      if (typeof saved.workNotes === 'string') setWorkNotes(saved.workNotes);
+    } catch {
+      // Ignore corrupt draft
+    }
+  }, [draftKey]);
+
+  // Auto-save daily work log draft on every change so reload never loses typed work
+  useEffect(() => {
+    if (!draftKey || typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        draftKey,
+        JSON.stringify({ logDate, shiftType, hoursWorked, tasksCompleted, workNotes }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [draftKey, logDate, shiftType, hoursWorked, tasksCompleted, workNotes]);
 
   // Reset pagination on filter / search changes
   useEffect(() => {
@@ -104,27 +145,52 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
     setLogsCurrentPage(1);
   }, [searchQuery, selectedProjectId]);
 
-  // Fetch Staff Members
+  // Fetch Staff Members (with offline IndexedDB snapshot fallback so refresh works offline)
+  const staffScopeKey = effectiveProjectId || (isSuperAdmin ? 'all-projects' : user?.id || 'default');
   const {
     data: staffList = [],
     isLoading: isStaffLoading,
     error: staffError,
     refetch: refetchStaff,
   } = useQuery({
-    queryKey: queryKeys.staff.list(effectiveProjectId || (isSuperAdmin ? 'all-projects' : user?.id)),
-    queryFn: () => staffService.listStaff(effectiveProjectId ? { projectId: effectiveProjectId } : undefined),
+    queryKey: queryKeys.staff.list(staffScopeKey),
+    queryFn: async () => {
+      try {
+        const list = await staffService.listStaff(effectiveProjectId ? { projectId: effectiveProjectId } : undefined);
+        if (user?.id) void saveOfflineSnapshot(user.id, `staff_${staffScopeKey}`, list);
+        return list;
+      } catch (err) {
+        if (user?.id && isOfflineNetworkError(err)) {
+          const snap = await getOfflineSnapshot<ProjectStaffMember[]>(user.id, `staff_${staffScopeKey}`);
+          if (snap) return snap.data;
+        }
+        throw err;
+      }
+    },
     staleTime: 2 * 60 * 1000,
   });
 
-  // Fetch All Project Work Logs
+  // Fetch All Project Work Logs (with offline IndexedDB snapshot fallback)
   const {
     data: allWorkLogs = [],
     isLoading: isLogsLoading,
     error: logsError,
     refetch: refetchLogs,
   } = useQuery({
-    queryKey: queryKeys.staff.workLogs(effectiveProjectId || (isSuperAdmin ? 'all-projects' : user?.id)),
-    queryFn: () => staffService.listProjectWorkLogs(effectiveProjectId ? { projectId: effectiveProjectId } : undefined),
+    queryKey: queryKeys.staff.workLogs(staffScopeKey),
+    queryFn: async () => {
+      try {
+        const list = await staffService.listProjectWorkLogs(effectiveProjectId ? { projectId: effectiveProjectId } : undefined);
+        if (user?.id) void saveOfflineSnapshot(user.id, `work_logs_${staffScopeKey}`, list);
+        return list;
+      } catch (err) {
+        if (user?.id && isOfflineNetworkError(err)) {
+          const snap = await getOfflineSnapshot<ProjectStaffWorkLog[]>(user.id, `work_logs_${staffScopeKey}`);
+          if (snap) return snap.data;
+        }
+        throw err;
+      }
+    },
     staleTime: 2 * 60 * 1000,
   });
 
@@ -200,9 +266,20 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
       }
     },
     onSuccess: (created) => {
+      if (draftKey && typeof window !== 'undefined') {
+        try {
+          window.localStorage.removeItem(draftKey);
+        } catch {
+          // Ignore
+        }
+      }
       if (created) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.staff.all });
+        setWorkLogNotice('Daily work log saved.');
+      } else {
+        setWorkLogNotice('Saved on this device — it will sync automatically when you are back online.');
       }
+      setTimeout(() => setWorkLogNotice(null), 5000);
       setLoggingWorkStaff(null);
       resetLogForm();
     },
@@ -442,6 +519,11 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
             </span>
           </Button>
         </div>
+      )}
+
+      {/* Saved / Offline Queue Notice */}
+      {workLogNotice && (
+        <StepCompleteBanner message={workLogNotice} onDismiss={() => setWorkLogNotice(null)} />
       )}
 
       {/* KPI Metric Summary Strip */}
