@@ -71,6 +71,13 @@ export function LoginForm() {
           );
         } else if (apiErr.status === 429) {
           setErrorMsg('Too many attempts. Please wait a minute and try again.');
+        } else if (apiErr.isServiceUnavailable || apiErr.status === 503) {
+          setErrorMsg(
+            apiErr.message ||
+              'Database service is temporarily unreachable. Please try again in a moment.',
+          );
+        } else if (apiErr.status >= 500) {
+          setErrorMsg('A server error occurred. Please try again in a moment.');
         } else {
           setErrorMsg(apiErr.message || 'Invalid username or password.');
         }

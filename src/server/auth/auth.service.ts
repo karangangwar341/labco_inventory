@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { structuredLogger } from '../common/logger';
 import { PrismaService } from '../prisma/prisma.service';
 import { User, UserStatus, LoginOutcome, UserRole, ProductStatus, ProductKind, CatalogScope, OrganizationStatus, LocationType } from '@prisma/client';
 import { AuthResponseDto } from './dto/auth-response.dto';
@@ -537,8 +538,12 @@ export class AuthService {
           userAgent: userAgent ?? null,
         },
       });
-    } catch {
-      // Do not block auth flow if non-critical audit log write fails in dev
+    } catch (error) {
+      structuredLogger.warn('auth.login_event_write_failed', {
+        outcome,
+        usernameAttempted,
+        error,
+      });
     }
   }
 }

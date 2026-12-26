@@ -77,6 +77,15 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
   const pathname = usePathname();
   const { user, role, logout } = useAuth();
 
+  React.useEffect(() => {
+    if (!isOpen || !onClose) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   const userInitial = user?.username ? user.username.charAt(0).toUpperCase() : 'U';
   const activeDomain = getActiveDomain(pathname);
 
@@ -330,7 +339,12 @@ export function AppSidebar({ isOpen = false, onClose }: AppSidebarProps) {
             onClick={onClose}
             aria-hidden="true"
           />
-          <div className="relative flex-1 flex flex-col max-w-[280px] w-full bg-slate-950 shadow-2xl z-50">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="relative flex-1 flex flex-col max-w-[280px] w-full bg-slate-950 shadow-2xl z-50"
+          >
             {mobileDrawerContent}
           </div>
         </div>

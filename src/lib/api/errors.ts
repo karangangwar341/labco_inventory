@@ -24,6 +24,7 @@ export class ApiError extends Error {
   public isConflict: boolean;
   public isInsufficientStock: boolean;
   public isRateLimited: boolean;
+  public isServiceUnavailable: boolean;
   public validationErrors: string[];
   public details: ErrorDetails;
 
@@ -85,6 +86,10 @@ export class ApiError extends Error {
       rawMsg.includes('too many requests') ||
       rawMsg.includes('rate limit');
 
+    // Service / Database unavailable (HTTP 503)
+    this.isServiceUnavailable =
+      status === 503 || rawCode === 'SERVICE_UNAVAILABLE';
+
     // Normalized domain error code
     if (this.isSessionReplaced) this.code = 'SESSION_REPLACED';
     else if (this.isLocked) this.code = 'ACCOUNT_LOCKED';
@@ -93,6 +98,7 @@ export class ApiError extends Error {
     else if (this.isForbidden) this.code = 'FORBIDDEN';
     else if (this.isUnauthorized) this.code = 'UNAUTHORIZED';
     else if (this.isRateLimited) this.code = 'RATE_LIMITED';
+    else if (this.isServiceUnavailable) this.code = 'SERVICE_UNAVAILABLE';
     else if (status === 422 || validationErrors.length > 0) this.code = 'VALIDATION_ERROR';
     else this.code = rawCode || (status === 0 ? 'NETWORK_ERROR' : 'API_ERROR');
 

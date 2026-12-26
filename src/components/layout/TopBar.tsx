@@ -30,7 +30,7 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
 
   const notifDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Close notifications dropdown on outside click
+  // Close notifications dropdown on outside click or Escape
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -38,8 +38,17 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
         setShowNotifications(false);
       }
     };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowNotifications(false);
+      }
+    };
     document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   // Fetch notifications and low-stock telemetry
@@ -212,8 +221,10 @@ export function TopBar({ onOpenMobileMenu, actions }: TopBarProps) {
               if (!showNotifications) fetchTelemetry();
             }}
             className="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors relative"
-            aria-label="View system notifications"
-            title="System notifications"
+            aria-label="View notifications"
+            aria-expanded={showNotifications}
+            aria-haspopup="true"
+            title="Notifications"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />

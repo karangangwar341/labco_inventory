@@ -1565,6 +1565,9 @@ export class ManufacturingService {
     if (user.role === UserRole.PROJECT_ADMIN) {
       const dbUser = await this.prisma.user.findUnique({ where: { id: user.id } });
       projectId = dbUser?.projectId || undefined;
+      if (!projectId) {
+        throw new ForbiddenException('Project Admin must be assigned to a project to manage production cycles');
+      }
     }
 
     const settingKey = `disabled_cycles_${projectId || 'global'}`;

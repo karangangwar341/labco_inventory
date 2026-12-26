@@ -12,7 +12,7 @@ export async function POST(
     requireRoles(user, [UserRole.SUPER_ADMIN]);
     const { id } = await params;
 
-    const data = await container.usersService.disable(id);
+    const data = await container.usersService.disable(id, user.id);
     return NextResponse.json(data);
   } catch (error) {
     return handleApiError(error);

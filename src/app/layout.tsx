@@ -18,8 +18,12 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Labco Instruments - AI Warehouse & Operations',
-  description: 'Enterprise ACID warehouse, manufacturing, and AI inventory ledger platform',
+  title: 'Labco Inventory',
+  description: 'Inventory, warehouse, and production operations workspace for Labco Instruments.',
+  robots: {
+    index: false,
+    follow: false,
+  },
   icons: {
     icon: [
       { url: '/labco-favicon.svg', type: 'image/svg+xml' },

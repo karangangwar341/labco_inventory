@@ -1,6 +1,7 @@
+import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { container } from '../container';
-import { UserRole } from '@prisma/client';
+import { UserRole, Prisma } from '@prisma/client';
 import {
   UnauthorizedException,
   ForbiddenException,
@@ -10,15 +11,48 @@ import {
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { AuthenticatedUser } from './decorators/current-user.decorator';
+import { structuredLogger } from '../common/logger';
 
 export type { AuthenticatedUser };
 
+/**
+ * Safely resolve client IP without blindly trusting a spoofable leading
+ * X-Forwarded-For entry. When TRUST_PROXY_HOPS is configured (e.g. 1 on a
+ * single reverse proxy / Vercel), select the IP appended by the trusted proxy.
+ */
 export function getClientIp(req: Request): string {
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  const hopsEnv = process.env.TRUST_PROXY_HOPS;
+  const trustedHops = hopsEnv ? Number.parseInt(hopsEnv, 10) : 0;
   const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0].trim();
+
+  if (forwarded && Number.isInteger(trustedHops) && trustedHops > 0) {
+    const chain = forwarded
+      .split(',')
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+    if (chain.length > 0) {
+      const idx = Math.max(0, chain.length - trustedHops);
+      return chain[idx];
+    }
   }
-  return req.headers.get('x-real-ip') || '127.0.0.1';
+
+  if (realIp) return realIp;
+
+  const vercelIp = req.headers.get('x-vercel-forwarded-for')?.split(',').pop()?.trim();
+  if (vercelIp) return vercelIp;
+
+  if (forwarded) {
+    const chain = forwarded
+      .split(',')
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+    if (chain.length > 0) {
+      return chain[chain.length - 1];
+    }
+  }
+
+  return '127.0.0.1';
 }
 
 export function getClientUserAgent(req: Request): string {
@@ -50,7 +84,7 @@ export async function authenticateUser(req: Request): Promise<AuthenticatedUser>
   if (!token) {
     throw new UnauthorizedException('Authentication required');
   }
-  let payload: any;
+  let payload: { sub: string; sessionId: string };
   try {
     payload = container.jwtService.verify(token);
   } catch {
@@ -97,7 +131,7 @@ export function requireRoles(user: AuthenticatedUser, allowedRoles: UserRole[]):
 
 export async function validateDto<T extends object>(
   cls: new () => T,
-  body: any,
+  body: unknown,
 ): Promise<T> {
   const instance = plainToInstance(cls, body || {});
   const errors = await validate(instance, {
@@ -114,21 +148,105 @@ export async function validateDto<T extends object>(
   return instance;
 }
 
-export function handleApiError(error: any) {
+export function handleApiError(error: unknown, requestId?: string) {
+  const reqId = requestId || randomUUID();
+  const headers = { 'x-request-id': reqId };
+
   if (error instanceof HttpException) {
     const status = error.getStatus();
     const res = error.getResponse();
     const body = typeof res === 'object' ? res : { statusCode: status, message: res };
-    return NextResponse.json(body, { status });
+    return NextResponse.json(body, { status, headers });
   }
 
-  console.error('[Unhandled Next.js API Error]:', error);
+  if (error instanceof Prisma.PrismaClientInitializationError) {
+    structuredLogger.error('api.prisma_init_error', {
+      requestId: reqId,
+      errorCode: error.errorCode,
+    });
+    return NextResponse.json(
+      {
+        statusCode: 503,
+        message:
+          'Database service is temporarily unreachable. Please check your network or DNS connection and try again.',
+        error: 'SERVICE_UNAVAILABLE',
+      },
+      { status: 503, headers },
+    );
+  }
+
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === 'P1001' || error.code === 'P1002' || error.code === 'P1008' || error.code === 'P1017') {
+      structuredLogger.error('api.prisma_connection_error', {
+        requestId: reqId,
+        code: error.code,
+      });
+      return NextResponse.json(
+        {
+          statusCode: 503,
+          message:
+            'Database service is temporarily unreachable. Please check your network or DNS connection and try again.',
+          error: 'SERVICE_UNAVAILABLE',
+        },
+        { status: 503, headers },
+      );
+    }
+    if (error.code === 'P2002') {
+      return NextResponse.json(
+        {
+          statusCode: 409,
+          message: 'A record with this value already exists.',
+          error: 'CONFLICT',
+        },
+        { status: 409, headers },
+      );
+    }
+    if (error.code === 'P2025') {
+      return NextResponse.json(
+        {
+          statusCode: 404,
+          message: 'The requested record could not be found.',
+          error: 'NOT_FOUND',
+        },
+        { status: 404, headers },
+      );
+    }
+    if (error.code === 'P2003') {
+      return NextResponse.json(
+        {
+          statusCode: 400,
+          message: 'This action references a record that does not exist or cannot be modified.',
+          error: 'BAD_REQUEST',
+        },
+        { status: 400, headers },
+      );
+    }
+  }
+
+  if (error instanceof Prisma.PrismaClientValidationError) {
+    structuredLogger.error('api.prisma_validation_error', {
+      requestId: reqId,
+    });
+    return NextResponse.json(
+      {
+        statusCode: 400,
+        message: 'Invalid request data.',
+        error: 'BAD_REQUEST',
+      },
+      { status: 400, headers },
+    );
+  }
+
+  structuredLogger.error('api.unhandled_error', {
+    requestId: reqId,
+    error,
+  });
   return NextResponse.json(
     {
       statusCode: 500,
-      message: process.env.NODE_ENV === 'production' ? 'Internal server error' : (error?.message || 'Internal server error'),
+      message: 'Internal server error',
       error: 'Internal Server Error',
     },
-    { status: 500 },
+    { status: 500, headers },
   );
 }

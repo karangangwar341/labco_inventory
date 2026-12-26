@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { container } from '@/server/container';
 import { authenticateUser, requireRoles, validateDto, handleApiError } from '@/server/auth/auth-guard';
+import { assertRateLimit } from '@/server/common/rate-limiter';
 import { UserRole, BackupStatus } from '@prisma/client';
 import { CreateBackupDto } from '@/server/backups/dto/create-backup.dto';
 
@@ -26,6 +27,12 @@ export async function POST(req: Request) {
   try {
     const user = await authenticateUser(req);
     requireRoles(user, [UserRole.SUPER_ADMIN]);
+    assertRateLimit({
+      namespace: 'backups_trigger',
+      key: user.id,
+      maxRequests: 5,
+      windowMs: 60_000,
+    });
     const body = await req.json().catch(() => ({}));
     const dto = await validateDto(CreateBackupDto, body);
 

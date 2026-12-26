@@ -262,10 +262,23 @@ export class UsersService {
     return updated;
   }
 
-  async disable(id: string) {
+  async disable(id: string, actorUserId?: string) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException('User not found');
+    }
+
+    if (actorUserId && actorUserId === id) {
+      throw new BadRequestException('You cannot disable your own account');
+    }
+
+    if (user.role === UserRole.SUPER_ADMIN && user.status === UserStatus.ACTIVE) {
+      const activeSuperAdmins = await this.prisma.user.count({
+        where: { role: UserRole.SUPER_ADMIN, status: UserStatus.ACTIVE },
+      });
+      if (activeSuperAdmins <= 1) {
+        throw new BadRequestException('Cannot disable the last active Super Admin account');
+      }
     }
 
     const updated = await this.prisma.user.update({

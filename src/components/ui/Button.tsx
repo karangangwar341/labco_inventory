@@ -5,6 +5,9 @@ export interface ButtonProps
   variant?: 'primary' | 'secondary' | 'destructive' | 'quiet' | 'danger' | 'ghost' | 'warning' | 'success';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
+  loadingText?: string;
+  isSuccess?: boolean;
+  successText?: string;
 }
 
 export function Button({
@@ -12,13 +15,16 @@ export function Button({
   variant = 'primary',
   size = 'md',
   isLoading = false,
+  loadingText = 'Working...',
+  isSuccess = false,
+  successText = 'Done',
   className = '',
   disabled,
   type = 'button',
   ...props
 }: ButtonProps) {
   const baseStyles =
-    'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 cursor-pointer';
+    'inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] select-none disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 cursor-pointer';
 
   const sizeStyles = {
     sm: 'px-3 py-1.5 text-xs gap-1.5 font-medium min-h-[32px]',
@@ -27,7 +33,8 @@ export function Button({
   };
 
   let variantClasses = '';
-  switch (variant) {
+  const effectiveVariant = isSuccess ? 'success' : variant;
+  switch (effectiveVariant) {
     case 'secondary':
       variantClasses =
         'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/90 shadow-xs hover:border-slate-300 hover:shadow-sm focus-visible:ring-blue-500/30';
@@ -61,15 +68,17 @@ export function Button({
     <button
       type={type}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       className={`${baseStyles} ${sizeStyles[size]} ${variantClasses} ${className}`}
       {...props}
     >
       {isLoading ? (
-        <span className="flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 animate-fade-in">
           <svg
-            className="animate-spin h-3.5 w-3.5 text-current"
+            className="animate-spin h-3.5 w-3.5 text-current shrink-0"
             viewBox="0 0 24 24"
             fill="none"
+            aria-hidden="true"
           >
             <circle
               className="opacity-25"
@@ -85,7 +94,26 @@ export function Button({
               d="M4 12a8 8 0 018-8v8H4z"
             />
           </svg>
-          <span>Loading...</span>
+          <span>{loadingText}</span>
+        </span>
+      ) : isSuccess ? (
+        <span className="inline-flex items-center gap-1.5 animate-check-pop">
+          <svg
+            className="h-3.5 w-3.5 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.75}
+            aria-hidden="true"
+          >
+            <path
+              className="animate-check-draw"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M5 13l4 4L19 7"
+            />
+          </svg>
+          <span>{successText}</span>
         </span>
       ) : (
         children

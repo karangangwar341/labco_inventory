@@ -98,14 +98,64 @@ export class BackupsService {
       return failedBackup;
     }
 
-    // Successful backup execution
+    // Real snapshot export + checksum + storage upload (with up to 3 attempts)
     const timestamp = Date.now();
-    const storageReference = `backups/db-backup-${backup.id}-${timestamp}.sql.gz`;
-    const checksum = crypto
-      .createHash('sha256')
-      .update(`backup-payload-${backup.id}-${timestamp}`)
-      .digest('hex');
-    const sizeBytes = 15485760; // 15 MB logical archive
+    const storageReference = `backups/db-backup-${backup.id}-${timestamp}.json`;
+    let attempts = 0;
+    let lastError: string | null = null;
+    let checksum = '';
+    let sizeBytes = 0;
+
+    while (attempts < 3) {
+      attempts += 1;
+      try {
+        const snapshot = await this.exportFullDatabase(user);
+        const buffer = Buffer.from(snapshot.jsonString, 'utf8');
+        checksum = crypto.createHash('sha256').update(buffer).digest('hex');
+        sizeBytes = buffer.length;
+
+        if (this.storageService) {
+          await this.storageService.uploadFile(
+            storageReference,
+            buffer,
+            'application/json',
+          );
+        }
+
+        lastError = null;
+        break;
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : 'Backup snapshot failed';
+        this.logger.warn(
+          `Backup ${backup.id} attempt ${attempts}/3 failed: ${lastError}`,
+        );
+      }
+    }
+
+    if (lastError) {
+      const errorSummary = `Backup execution failed after ${attempts} attempts: ${lastError}`;
+      const failedBackup = await this.prisma.backupRecord.update({
+        where: { id: backup.id },
+        data: {
+          status: BackupStatus.FAILED,
+          completedAt: new Date(),
+          retryCount: attempts,
+          errorSummary,
+        },
+      });
+      await this.setPersistentBackupWarning(true, failedBackup.id, errorSummary);
+      await this.alertSuperAdminsOfBackupFailure(failedBackup.id, errorSummary);
+      await this.prisma.auditEvent.create({
+        data: {
+          actorUserId: user?.id ?? null,
+          action: 'BACKUP_FAILED',
+          entityType: 'BackupRecord',
+          entityId: failedBackup.id,
+          reason: errorSummary,
+        },
+      });
+      return failedBackup;
+    }
 
     const completedBackup = await this.prisma.backupRecord.update({
       where: { id: backup.id },
@@ -115,7 +165,7 @@ export class BackupsService {
         storageReference,
         checksum,
         sizeBytes,
-        retryCount: 0,
+        retryCount: attempts - 1,
         errorSummary: null,
       },
     });
@@ -248,6 +298,46 @@ export class BackupsService {
       throw new BadRequestException(
         'Restore drill failed: Corrupted or missing SHA-256 archive checksum.',
       );
+    }
+
+    // Step 1b: If storage archive exists for a JSON snapshot, fetch & verify real SHA-256 + parseability
+    if (
+      this.storageService &&
+      backup.storageReference &&
+      backup.storageReference.endsWith('.json')
+    ) {
+      try {
+        const archiveBuffer = await this.storageService.getFile(backup.storageReference);
+        const actualChecksum = crypto.createHash('sha256').update(archiveBuffer).digest('hex');
+        if (actualChecksum !== backup.checksum) {
+          throw new Error('Archive SHA-256 checksum mismatch.');
+        }
+        const parsed = JSON.parse(archiveBuffer.toString('utf8')) as { metadata?: unknown; data?: unknown };
+        if (!parsed || typeof parsed !== 'object' || !parsed.metadata) {
+          throw new Error('Archive JSON structure is invalid.');
+        }
+      } catch (archiveErr) {
+        const archiveReason = `Restore drill failed: ${archiveErr instanceof Error ? archiveErr.message : 'Unable to verify stored archive.'}`;
+        await this.prisma.backupRecord.update({
+          where: { id: backup.id },
+          data: {
+            drillStatus: DrillStatus.FAILED,
+            drillAt: new Date(),
+            drillNotes: archiveReason,
+          },
+        });
+        await this.alertSuperAdminsOfDrillOutcome(backup.id, false, archiveReason);
+        await this.prisma.auditEvent.create({
+          data: {
+            actorUserId: user?.id ?? null,
+            action: 'RESTORE_DRILL_FAILED',
+            entityType: 'BackupRecord',
+            entityId: backup.id,
+            reason: archiveReason,
+          },
+        });
+        throw new BadRequestException(archiveReason);
+      }
     }
 
     // Step 2: Database and Ledger/Balance Invariant Reconciliation

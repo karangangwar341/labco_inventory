@@ -26,6 +26,10 @@ const nextConfig: NextConfig = {
             value: "nosniff",
           },
           {
+            key: "X-Robots-Tag",
+            value: "noindex, nofollow, noarchive",
+          },
+          {
             key: "Referrer-Policy",
             value: "strict-origin-when-cross-origin",
           },

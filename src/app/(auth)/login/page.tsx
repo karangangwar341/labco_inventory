@@ -64,8 +64,12 @@ export default function LoginPage() {
       </main>
 
       {/* Minimal Footer */}
-      <footer className="w-full py-4 text-center text-[11px] text-slate-400 border-t border-slate-200/60 bg-white/50">
-        © {new Date().getFullYear()} Labco Instruments Pvt. Ltd.
+      <footer className="w-full py-4 text-center text-[11px] text-slate-400 border-t border-slate-200/60 bg-white/50 flex flex-wrap items-center justify-center gap-3">
+        <span>© {new Date().getFullYear()} Labco Instruments Pvt. Ltd.</span>
+        <span aria-hidden="true">·</span>
+        <a href="/privacy" className="hover:text-slate-600 underline">Privacy</a>
+        <span aria-hidden="true">·</span>
+        <a href="/terms" className="hover:text-slate-600 underline">Terms</a>
       </footer>
     </div>
   );
