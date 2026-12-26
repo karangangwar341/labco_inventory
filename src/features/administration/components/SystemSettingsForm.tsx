@@ -13,6 +13,8 @@ import { NotificationSettings } from '../../notifications/notifications.types';
 import { queryKeys } from '../../../lib/query/query-keys';
 import { apiClient } from '../../../lib/api/client';
 import { endpoints } from '../../../lib/api/endpoints';
+import { backupsService } from '../../backups/backups.service';
+import type { DatabaseRestoreResult } from '../../backups/backups.types';
 
 type AiProviderPreference = 'AUTO' | 'GEMINI' | 'OPENAI' | 'OPENROUTER' | 'LOCAL';
 
@@ -121,6 +123,37 @@ export function SystemSettingsForm() {
   const [aiNotice, setAiNotice] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiTestResult, setAiTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  // Database backup & restore state
+  const [showRestorePanel, setShowRestorePanel] = useState(false);
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restoreConfirm, setRestoreConfirm] = useState('');
+  const [restoreTempPassword, setRestoreTempPassword] = useState('');
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const [restoreResult, setRestoreResult] = useState<DatabaseRestoreResult | null>(null);
+
+  const restoreMutation = useMutation({
+    mutationFn: () => {
+      if (!restoreFile) throw new Error('Please choose a .json or .zip backup file first.');
+      return backupsService.restoreBackup({
+        file: restoreFile,
+        confirmPhrase: restoreConfirm.trim(),
+        temporaryPasswordForNewUsers: restoreTempPassword.trim() || undefined,
+      });
+    },
+    onSuccess: async (res) => {
+      setRestoreError(null);
+      setRestoreResult(res);
+      setRestoreFile(null);
+      setRestoreConfirm('');
+      setRestoreTempPassword('');
+      await queryClient.invalidateQueries();
+    },
+    onError: (err) => {
+      setRestoreResult(null);
+      setRestoreError(err instanceof Error ? err.message : 'Database restore failed.');
+    },
+  });
 
   useEffect(() => {
     if (aiSettingsQuery.data) {
@@ -717,6 +750,165 @@ export function SystemSettingsForm() {
             {saveAiMutation.isPending ? 'Saving AI Settings...' : 'Save AI Settings'}
           </Button>
         </div>
+          </div>
+        )}
+      </section>
+
+      {/* Database Backup & Restore (Collapsed by default) */}
+      <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowRestorePanel((prev) => !prev)}
+          aria-expanded={showRestorePanel}
+          className="w-full p-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
+        >
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <svg
+                className={`w-4 h-4 text-slate-400 transition-transform duration-150 shrink-0 ${
+                  showRestorePanel ? 'rotate-90 text-blue-600' : ''
+                }`}
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Database Backup &amp; Restore
+              </h2>
+            </div>
+            <p className="mt-0.5 pl-6 text-xs text-slate-500">
+              {showRestorePanel
+                ? 'Upload a Labco backup (.json or .zip) to restore all projects, catalog, stock, and history.'
+                : 'Restore all data into a new or existing database from a downloaded backup.'}
+            </p>
+          </div>
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 shrink-0">
+            Super Admin Only
+          </span>
+        </button>
+
+        {showRestorePanel && (
+          <div className="p-4 pt-3 border-t border-slate-100 space-y-4">
+            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 space-y-1">
+              <p className="font-semibold">This replaces current operational data with the uploaded backup.</p>
+              <p>
+                Restores projects, warehouses, catalog, stock balances, transaction ledger, requests,
+                shipments, production runs, departments, staff logs, process logs, and settings.
+                Existing logins, password hashes, and saved AI keys are kept safe.
+              </p>
+            </div>
+
+            {restoreError && (
+              <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] p-3 text-xs text-[#b42318]">
+                {restoreError}
+              </div>
+            )}
+
+            {restoreResult && (
+              <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] p-3 text-xs text-[#18794e] space-y-2">
+                <p className="font-semibold">
+                  Database restored successfully from backup exported{' '}
+                  {restoreResult.backupExportedAt
+                    ? new Date(restoreResult.backupExportedAt).toLocaleString()
+                    : 'previously'}{' '}
+                  (v{restoreResult.formatVersion}).
+                </p>
+                <p>
+                  Restored {restoreResult.restoredCounts.projects ?? 0} projects,{' '}
+                  {restoreResult.restoredCounts.warehouses ?? 0} warehouses,{' '}
+                  {restoreResult.restoredCounts.products ?? 0} products,{' '}
+                  {restoreResult.restoredCounts.inventoryBalances ?? 0} stock balances, and{' '}
+                  {restoreResult.restoredCounts.ledgerTransactions ?? 0} transactions.
+                </p>
+                {restoreResult.warnings.length > 0 && (
+                  <ul className="list-disc pl-4 space-y-0.5 text-amber-800">
+                    {restoreResult.warnings.map((w, idx) => (
+                      <li key={idx}>{w}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Backup File (.json or .zip)
+                </label>
+                <input
+                  type="file"
+                  accept=".json,.zip,application/json,application/zip"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] ?? null;
+                    setRestoreFile(f);
+                    setRestoreError(null);
+                  }}
+                  className="block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-slate-50 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-100"
+                />
+                {restoreFile && (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Selected: <span className="font-medium text-slate-800">{restoreFile.name}</span> (
+                    {(restoreFile.size / (1024 * 1024)).toFixed(2)} MB)
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Temporary password for new accounts (optional)
+                </label>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={restoreTempPassword}
+                  onChange={(e) => setRestoreTempPassword(e.target.value)}
+                  placeholder="Min 8 characters (only used if account missing)"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Leave blank to assign a random password to newly restored users.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Type <span className="font-mono text-rose-700">RESTORE DATABASE</span> to confirm
+                </label>
+                <input
+                  type="text"
+                  value={restoreConfirm}
+                  onChange={(e) => setRestoreConfirm(e.target.value)}
+                  placeholder="RESTORE DATABASE"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-mono focus:border-rose-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <Link
+                href="/backups"
+                className="text-xs font-semibold text-blue-700 hover:underline"
+              >
+                Download a fresh backup first →
+              </Link>
+              <Button
+                type="button"
+                variant="danger"
+                isLoading={restoreMutation.isPending}
+                loadingText="Restoring database..."
+                disabled={!restoreFile || restoreConfirm.trim() !== 'RESTORE DATABASE' || restoreMutation.isPending}
+                onClick={() => {
+                  setRestoreError(null);
+                  setRestoreResult(null);
+                  restoreMutation.mutate();
+                }}
+              >
+                Restore Database
+              </Button>
+            </div>
           </div>
         )}
       </section>

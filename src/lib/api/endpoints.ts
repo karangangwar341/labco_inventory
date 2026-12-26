@@ -287,6 +287,7 @@ export const endpoints = {
     restoreDrill: (id: string) => `/backups/${id}/restore-drill`,
     download: (type = 'zip') => `/backups/download?type=${type}`,
     downloadById: (id: string) => `/backups/${id}/download`,
+    restore: () => "/backups/restore",
   },
 
   health: {

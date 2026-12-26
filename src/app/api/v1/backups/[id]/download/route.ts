@@ -13,9 +13,28 @@ export async function GET(
     const { id } = await params;
 
     const backup = await container.backupsService.getBackupById(id);
-    const archive = await container.backupsService.exportFullReportsZip(user);
     const shortId = backup.id.slice(0, 8);
-    const filename = `backup_${shortId}_${new Date().toISOString().slice(0, 10)}.zip`;
+    const dateStr = (backup.completedAt ?? backup.startedAt ?? new Date()).toISOString().slice(0, 10);
+
+    // Serve the exact stored JSON snapshot when available
+    if (backup.storageReference && backup.storageReference.endsWith('.json')) {
+      try {
+        const buffer = await container.storageService.getFile(backup.storageReference);
+        return new NextResponse(buffer as unknown as BodyInit, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Disposition': `attachment; filename="backup_${shortId}_${dateStr}.json"`,
+            'Content-Length': String(buffer.length),
+          },
+        });
+      } catch {
+        // Fall through to live ZIP export if historical blob is unavailable
+      }
+    }
+
+    const archive = await container.backupsService.exportFullReportsZip(user);
+    const filename = `backup_${shortId}_${dateStr}.zip`;
 
     return new NextResponse(archive.buffer as unknown as BodyInit, {
       status: 200,

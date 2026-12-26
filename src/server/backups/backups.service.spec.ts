@@ -517,4 +517,181 @@ describe('BackupsService', () => {
     });
   });
 
+  describe('restoreFromSnapshot', () => {
+    it('rejects non-SUPER_ADMIN callers', async () => {
+      await expect(
+        service.restoreFromSnapshot(
+          { metadata: { formatVersion: '2.0' }, data: {} },
+          { confirmPhrase: 'RESTORE DATABASE' },
+          { ...mockSuperAdmin, role: UserRole.PROJECT_ADMIN } as any,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects missing or wrong confirmation phrase', async () => {
+      await expect(
+        service.restoreFromSnapshot(
+          { metadata: { formatVersion: '2.0' }, data: {} },
+          { confirmPhrase: 'yes' },
+          mockSuperAdmin as any,
+        ),
+      ).rejects.toThrow('RESTORE DATABASE');
+    });
+
+    it('rejects snapshot with negative available stock before starting a transaction', async () => {
+      mockPrisma.$transaction = vi.fn();
+
+      await expect(
+        service.restoreFromSnapshot(
+          {
+            metadata: { formatVersion: '2.0' },
+            data: {
+              inventoryBalances: [{ id: 'bal-1', locationId: 'loc-1', productId: 'p-1', usableQty: '5', reservedQty: '8' }],
+            },
+          },
+          { confirmPhrase: 'RESTORE DATABASE' },
+          mockSuperAdmin as any,
+        ),
+      ).rejects.toThrow('negative available stock');
+
+      expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('restores a v2.0 snapshot atomically, remaps username collisions, preserves AI secrets, and logs audit event', async () => {
+      const tx = {
+        user: {
+          findMany: vi.fn().mockResolvedValue([
+            { id: 'user-sa-1', username: 'superadmin', role: UserRole.SUPER_ADMIN },
+          ]),
+          updateMany: vi.fn().mockResolvedValue({}),
+          update: vi.fn().mockResolvedValue({}),
+          create: vi.fn().mockResolvedValue({}),
+        },
+        systemSetting: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              key: 'ai_openrouter_settings',
+              valueJson: {
+                enabled: true,
+                geminiApiKeyEncrypted: 'live-encrypted-key',
+                geminiApiKeyMasked: 'AIza...LIVE',
+              },
+            },
+          ]),
+          upsert: vi.fn().mockResolvedValue({}),
+        },
+        reservation: { deleteMany: vi.fn(), createMany: vi.fn() },
+        ledgerEntry: { deleteMany: vi.fn(), createMany: vi.fn() },
+        ledgerTransaction: { deleteMany: vi.fn(), createMany: vi.fn() },
+        approval: { deleteMany: vi.fn(), createMany: vi.fn() },
+        shipmentLine: { deleteMany: vi.fn(), createMany: vi.fn() },
+        shipment: { deleteMany: vi.fn(), createMany: vi.fn() },
+        stockRequestLine: { deleteMany: vi.fn(), createMany: vi.fn() },
+        stockRequest: { deleteMany: vi.fn(), createMany: vi.fn() },
+        productionInput: { deleteMany: vi.fn(), createMany: vi.fn() },
+        productionOutput: { deleteMany: vi.fn(), createMany: vi.fn() },
+        productionRun: { deleteMany: vi.fn(), createMany: vi.fn() },
+        processLogConsumable: { deleteMany: vi.fn(), createMany: vi.fn() },
+        processLogItem: { deleteMany: vi.fn(), createMany: vi.fn() },
+        processLog: { deleteMany: vi.fn(), createMany: vi.fn() },
+        processConsumableRule: { deleteMany: vi.fn(), createMany: vi.fn() },
+        processDefinition: { deleteMany: vi.fn(), createMany: vi.fn() },
+        departmentReturn: { deleteMany: vi.fn(), createMany: vi.fn() },
+        departmentIssue: { deleteMany: vi.fn(), createMany: vi.fn() },
+        departmentIssueBatch: { deleteMany: vi.fn(), createMany: vi.fn() },
+        department: { deleteMany: vi.fn(), createMany: vi.fn() },
+        projectStaffWorkLog: { deleteMany: vi.fn(), createMany: vi.fn() },
+        projectStaffMember: { deleteMany: vi.fn(), createMany: vi.fn() },
+        importRow: { deleteMany: vi.fn(), createMany: vi.fn() },
+        importBatch: { deleteMany: vi.fn(), createMany: vi.fn() },
+        attachment: { deleteMany: vi.fn(), createMany: vi.fn() },
+        stockAlertState: { deleteMany: vi.fn(), createMany: vi.fn() },
+        inventoryBalance: { deleteMany: vi.fn(), createMany: vi.fn() },
+        productVersion: { deleteMany: vi.fn(), createMany: vi.fn() },
+        productAttribute: { deleteMany: vi.fn(), createMany: vi.fn() },
+        productUnit: { deleteMany: vi.fn(), createMany: vi.fn() },
+        product: { deleteMany: vi.fn(), createMany: vi.fn() },
+        category: { deleteMany: vi.fn(), updateMany: vi.fn(), update: vi.fn(), createMany: vi.fn() },
+        stockLocation: { deleteMany: vi.fn(), createMany: vi.fn() },
+        projectWarehouseAssignment: { deleteMany: vi.fn(), createMany: vi.fn() },
+        warehouse: { deleteMany: vi.fn(), update: vi.fn(), createMany: vi.fn() },
+        project: { deleteMany: vi.fn(), createMany: vi.fn() },
+        auditEvent: { create: vi.fn().mockResolvedValue({}) },
+      };
+
+      mockPrisma.$transaction = vi.fn(async (cb: any) => cb(tx));
+      mockNotificationsService.createNotification.mockResolvedValue({});
+
+      const result = await service.restoreFromSnapshot(
+        {
+          metadata: { formatVersion: '2.0', exportedAt: '2026-12-26T18:00:00.000Z' },
+          data: {
+            users: [
+              // Same username as current DB superadmin, different old UUID -> should remap to user-sa-1
+              { id: 'old-sa-uuid', username: 'superadmin', role: UserRole.SUPER_ADMIN, status: 'ACTIVE' },
+              // Brand-new user missing from target DB -> should be created
+              { id: 'u-proj-1', username: 'projadmin', role: UserRole.PROJECT_ADMIN, status: 'ACTIVE', projectId: 'proj-1' },
+            ],
+            projects: [{ id: 'proj-1', name: 'Hospital A', status: 'ACTIVE' }],
+            warehouses: [{ id: 'wh-1', name: 'Main Depot', status: 'ACTIVE', storeAdminId: 'old-sa-uuid' }],
+            stockLocations: [{ id: 'loc-1', locationType: 'PROJECT', projectId: 'proj-1' }],
+            categories: [{ id: 'cat-1', name: 'Reagents', ownerScope: 'COMPANY' }],
+            products: [{ id: 'p-1', categoryId: 'cat-1', name: 'Saline', duplicateKey: 'saline', ownerScope: 'COMPANY' }],
+            productUnits: [{ id: 'unit-1', productId: 'p-1', unitName: 'Bottle', isBaseUnit: true, conversionToBase: '1' }],
+            inventoryBalances: [{ id: 'bal-1', locationId: 'loc-1', productId: 'p-1', usableQty: '10', reservedQty: '2' }],
+            ledgerTransactions: [{ id: 'tx-1', transactionType: 'STOCK_IN', postedById: 'old-sa-uuid', postedAt: '2026-12-26T10:00:00.000Z' }],
+            ledgerEntries: [{ id: 'le-1', transactionId: 'tx-1', locationId: 'loc-1', productId: 'p-1', qtyDeltaBase: '10', originalQty: '10', unitNameSnapshot: 'Bottle', conversionToBaseSnapshot: '1' }],
+            systemSettings: [{ key: 'ai_openrouter_settings', valueJson: { enabled: true, geminiModel: 'gemini-2.5-flash' } }],
+          },
+        },
+        { confirmPhrase: 'RESTORE DATABASE' },
+        mockSuperAdmin as any,
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.restoredCounts.projects).toBe(1);
+      expect(result.restoredCounts.products).toBe(1);
+      expect(result.restoredCounts.inventoryBalances).toBe(1);
+      expect(result.restoredCounts.ledgerTransactions).toBe(1);
+      expect(result.newUsersRequiringPasswordReset).toBe(1);
+
+      // Warehouse storeAdminId should have remapped old-sa-uuid -> user-sa-1
+      expect(tx.warehouse.update).toHaveBeenCalledWith({
+        where: { id: 'wh-1' },
+        data: { storeAdminId: 'user-sa-1' },
+      });
+
+      // Ledger transaction postedById should have remapped old-sa-uuid -> user-sa-1
+      expect(tx.ledgerTransaction.createMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [expect.objectContaining({ id: 'tx-1', postedById: 'user-sa-1' })],
+        }),
+      );
+
+      // Live AI API key secrets should be preserved during settings restore
+      expect(tx.systemSetting.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { key: 'ai_openrouter_settings' },
+          update: expect.objectContaining({
+            valueJson: expect.objectContaining({
+              enabled: true,
+              geminiModel: 'gemini-2.5-flash',
+              geminiApiKeyEncrypted: 'live-encrypted-key',
+              geminiApiKeyMasked: 'AIza...LIVE',
+            }),
+          }),
+        }),
+      );
+
+      expect(tx.auditEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'DATABASE_RESTORED',
+            entityType: 'DatabaseSnapshot',
+          }),
+        }),
+      );
+    });
+  });
+
 });

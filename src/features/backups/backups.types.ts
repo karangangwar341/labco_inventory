@@ -30,3 +30,13 @@ export interface SystemHealth {
   };
   memoryUsageMb: number;
 }
+
+export interface DatabaseRestoreResult {
+  success: boolean;
+  restoredAt: string;
+  backupExportedAt: string | null;
+  formatVersion: string;
+  restoredCounts: Record<string, number>;
+  newUsersRequiringPasswordReset: number;
+  warnings: string[];
+}

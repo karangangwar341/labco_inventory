@@ -8,6 +8,11 @@ export class CreateBackupDto {
   @Min(1)
   retentionDays?: number = 90;
 
+  @ApiPropertyOptional({ description: 'Optional backup trigger type (e.g. MANUAL)' })
+  @IsOptional()
+  @IsString()
+  backupType?: string;
+
   @ApiPropertyOptional({ description: 'Optional operational notes for backup trigger' })
   @IsOptional()
   @IsString()

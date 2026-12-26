@@ -7,6 +7,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '/api/v1';
 export interface RequestOptions extends RequestInit {
   idempotencyKey?: string;
   skipAuth?: boolean;
+  responseType?: 'auto' | 'blob' | 'json' | 'text';
 }
 
 // In-flight GET request deduplication to prevent duplicate concurrent queries to backend
@@ -101,6 +102,16 @@ export async function request<T = unknown>(
 
       if (res.status === 204) {
         return {} as T;
+      }
+
+      if (options.responseType === 'blob') {
+        return (await res.blob()) as T;
+      }
+      if (options.responseType === 'text') {
+        return (await res.text()) as T;
+      }
+      if (options.responseType === 'json') {
+        return await res.json();
       }
 
       const contentType = res.headers.get('content-type') || '';

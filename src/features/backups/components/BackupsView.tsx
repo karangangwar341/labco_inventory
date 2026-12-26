@@ -106,7 +106,9 @@ export function BackupsView() {
     try {
       const blob = await backupsService.downloadBackupById(backupId);
       const dateStr = new Date().toISOString().slice(0, 10);
-      triggerBrowserDownload(blob, `labco_backup_${dateStr}.zip`);
+      const shortId = backupId.slice(0, 8);
+      const ext = (blob?.type || '').includes('json') ? 'json' : 'zip';
+      triggerBrowserDownload(blob, `backup_${shortId}_${dateStr}.${ext}`);
       setActionSuccess('Backup downloaded.');
       setTimeout(() => setActionSuccess(null), 4000);
     } catch (err: unknown) {
@@ -163,7 +165,11 @@ export function BackupsView() {
       )}
 
       {currentError && (
-        <ErrorState message={currentError} onRetry={handleRetry} />
+        <ErrorState
+          title={errorMsg ? 'Could not complete backup action' : 'Could not load backups'}
+          message={currentError}
+          onRetry={handleRetry}
+        />
       )}
 
       {/* Simple Summary */}
