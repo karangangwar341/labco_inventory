@@ -1414,141 +1414,139 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         title={editingRun ? "Edit production draft" : "Start a production run"}
+        description="Saves as a draft first. Stock only changes after approval."
+        maxWidth="2xl"
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSaveDraft(false);
           }}
-          className="space-y-3.5 text-xs"
+          className="space-y-5 text-xs"
         >
-          <p className="rounded-md bg-slate-100 p-2 text-slate-600">
-            Saving keeps this as a draft. No stock changes until Super Admin
-            approval.
-          </p>
-
-          <div>
-            <label className="block font-medium text-slate-900 mb-1">
-              Manufactured product
-            </label>
-            <Select
-              value={effectiveYieldProductId}
-              onChange={(e) => {
-                setYieldProductId(e.target.value);
-                setYieldUnitId("");
-              }}
-              required
-            >
-              {!manufacturedProducts.length && (
-                <option value="">
-                  No approved manufactured products in your catalog
-                </option>
-              )}
-              {manufacturedProducts.map((prod) => (
-                <option key={prod.id} value={prod.id}>
-                  {prod.name}
-                </option>
-              ))}
-            </Select>
-            {effectiveYieldProductId && (() => {
-              const stock = stockByProductId.get(effectiveYieldProductId);
-              const avail = stock?.availableQty ?? 0;
-              const unitName =
-                yieldUnits.find((u) => u.id === effectiveYieldUnitId)?.unitName ||
-                selectedYieldProduct?.baseUnit ||
-                stock?.unit ||
-                "units";
-              return (
-                <div className="mt-1.5 flex items-center justify-between text-[11px] bg-slate-50 border border-slate-200 rounded px-2.5 py-1">
-                  <span className="text-slate-600">Existing finished stock in warehouse:</span>
+          {/* Section 1: What are you making? */}
+          <section className="space-y-3.5 rounded-xl border border-slate-200/90 bg-slate-50/50 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
+                  1
+                </span>
+                <h4 className="text-xs font-semibold text-slate-900">
+                  Product to make
+                </h4>
+              </div>
+              {effectiveYieldProductId && (() => {
+                const stock = stockByProductId.get(effectiveYieldProductId);
+                const avail = stock?.availableQty ?? 0;
+                const unitName =
+                  yieldUnits.find((u) => u.id === effectiveYieldUnitId)?.unitName ||
+                  selectedYieldProduct?.baseUnit ||
+                  stock?.unit ||
+                  "units";
+                return (
                   <span
-                    className={`font-semibold px-2 py-0.5 rounded text-[10px] ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                       avail > 0
-                        ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                        : "bg-amber-100 text-amber-800 border border-amber-200"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-amber-200 bg-amber-50 text-amber-800"
                     }`}
                   >
-                    {avail.toLocaleString()} {unitName} currently available
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        avail > 0 ? "bg-emerald-500" : "bg-amber-500"
+                      }`}
+                    />
+                    {avail.toLocaleString()} {unitName} in stock
                   </span>
-                </div>
-              );
-            })()}
-          </div>
+                );
+              })()}
+            </div>
 
-          {yieldUnits.length > 0 && (
-            <div>
-              <label className="block font-medium text-slate-900 mb-1">
-                Output unit
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-slate-700">
+                Finished product <span className="text-rose-500">*</span>
               </label>
               <Select
-                value={effectiveYieldUnitId}
-                onChange={(event) => setYieldUnitId(event.target.value)}
+                value={effectiveYieldProductId}
+                onChange={(e) => {
+                  setYieldProductId(e.target.value);
+                  setYieldUnitId("");
+                }}
                 required
               >
-                {yieldUnits.map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.unitName}
-                    {unit.isBaseUnit ? " (base unit)" : ""}
+                {!manufacturedProducts.length && (
+                  <option value="">
+                    No approved manufactured products in your catalog
+                  </option>
+                )}
+                {manufacturedProducts.map((prod) => (
+                  <option key={prod.id} value={prod.id}>
+                    {prod.name}
                   </option>
                 ))}
               </Select>
             </div>
-          )}
 
-          <Input
-            label="Planned output quantity"
-            type="number"
-            value={yieldQty}
-            onChange={(e) => setYieldQty(Number(e.target.value))}
-            required
-            min={1}
-          />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-start">
+              <Input
+                label="Planned quantity"
+                type="number"
+                value={yieldQty}
+                onChange={(e) => setYieldQty(Number(e.target.value))}
+                required
+                min={1}
+                placeholder="e.g. 25"
+              />
+              {yieldUnits.length > 0 ? (
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-slate-700">
+                    Unit <span className="text-rose-500">*</span>
+                  </label>
+                  <Select
+                    value={effectiveYieldUnitId}
+                    onChange={(event) => setYieldUnitId(event.target.value)}
+                    required
+                  >
+                    {yieldUnits.map((unit) => (
+                      <option key={unit.id} value={unit.id}>
+                        {unit.unitName}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              ) : (
+                <div />
+              )}
+              <Input
+                label="Batch / cycle code"
+                value={productionReference}
+                onChange={(event) => setProductionReference(event.target.value)}
+                placeholder="e.g. BATCH-01 (optional)"
+              />
+            </div>
+          </section>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Input
-              label="Actual output quantity (required before submit)"
-              type="number"
-              value={actualQty}
-              onChange={(event) => setActualQty(event.target.value)}
-              min={0.01}
-              step="any"
-            />
-            <Input
-              label="Wastage (optional)"
-              type="number"
-              value={wastage}
-              onChange={(event) => setWastage(event.target.value)}
-              min={0}
-              step="any"
-            />
-          </div>
-
-          <Input
-            label="Production reference / Cycle code"
-            value={productionReference}
-            onChange={(event) => setProductionReference(event.target.value)}
-            placeholder="e.g. CYCLE-ASSAY-01"
-          />
-
-          <div>
-            <Input
-              label="Notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Formulation details or run instructions"
-            />
-          </div>
-
-          {/* Input lines */}
-          <div className="space-y-2 border-t border-slate-200 pt-3">
-            <div className="flex items-center justify-between">
-              <label className="font-semibold text-slate-900">
-                Raw materials (BOM)
-              </label>
+          {/* Section 2: Raw materials used */}
+          <section className="space-y-3 rounded-xl border border-slate-200/90 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
+                  2
+                </span>
+                <div>
+                  <h4 className="text-xs font-semibold text-slate-900">
+                    Raw materials used
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Choose items and amounts deducted when this run is posted.
+                  </p>
+                </div>
+              </div>
               {effectiveInputLines.length < rawMaterials.length && (
-                <button
+                <Button
                   type="button"
-                  className="text-xs font-semibold text-indigo-700 hover:underline"
+                  variant="secondary"
+                  size="sm"
                   onClick={() =>
                     setInputLines((current) => [
                       ...current,
@@ -1556,153 +1554,215 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                     ])
                   }
                 >
-                  + Add another raw material
-                </button>
+                  + Add material
+                </Button>
               )}
             </div>
 
-            {effectiveInputLines.map((line, index) => (
-              <div
-                key={index}
-                className="grid grid-cols-1 gap-2 rounded-md bg-slate-50 p-2 sm:grid-cols-2"
-              >
-                <div>
-                  <label className="mb-1 block font-medium text-slate-900">
-                    Raw material {index + 1}
-                  </label>
-                  <Select
-                    value={line.productId}
-                    onChange={(event) => {
-                      const productId = event.target.value;
-                      setInputLines((current) =>
-                        current.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? { ...item, productId, unitId: "" }
-                            : item,
-                        ),
-                      );
-                    }}
-                    required
+            <div className="space-y-2.5">
+              {effectiveInputLines.map((line, index) => {
+                const rawStock = line.productId
+                  ? stockByProductId.get(line.productId)
+                  : undefined;
+                const avail = rawStock?.availableQty ?? 0;
+                const reqQty = Number(line.quantity || 0);
+                const isSufficient = avail >= reqQty;
+                const unitName =
+                  line.units.find((u) => u.id === line.unitId)?.unitName ||
+                  line.product?.baseUnit ||
+                  rawStock?.unit ||
+                  "units";
+
+                return (
+                  <div
+                    key={index}
+                    className={`rounded-xl border p-3 transition-colors ${
+                      line.productId && !isSufficient
+                        ? "border-rose-200 bg-rose-50/40"
+                        : "border-slate-200 bg-slate-50/60"
+                    }`}
                   >
-                    <option value="">Choose a raw material</option>
-                    {rawMaterials.map((product) => (
-                      <option
-                        key={product.id}
-                        value={product.id}
-                        disabled={effectiveInputLines.some(
-                          (other, otherIndex) =>
-                            otherIndex !== index &&
-                            other.productId === product.id,
-                        )}
-                      >
-                        {product.name}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    label="Quantity"
-                    type="number"
-                    value={line.quantity}
-                    onChange={(event) =>
-                      setInputLines((current) =>
-                        current.map((item, itemIndex) =>
-                          itemIndex === index
-                            ? { ...item, quantity: Number(event.target.value) }
-                            : item,
-                        ),
-                      )
-                    }
-                    required
-                    min={line.product?.quantityPrecision === 0 ? 1 : 0.01}
-                    step={line.product?.quantityPrecision === 0 ? 1 : "any"}
-                  />
-                  <div>
-                    <label className="mb-1 block font-medium text-slate-900">
-                      Unit
-                    </label>
-                    <Select
-                      value={line.unitId}
-                      onChange={(event) =>
-                        setInputLines((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index
-                              ? { ...item, unitId: event.target.value }
-                              : item,
-                          ),
-                        )
-                      }
-                      required
-                      disabled={!line.units.length}
-                    >
-                      {!line.units.length && (
-                        <option value="">Choose a material first</option>
-                      )}
-                      {line.units.map((unit) => (
-                        <option key={unit.id} value={unit.id}>
-                          {unit.unitName}
-                          {unit.isBaseUnit ? " (base)" : ""}
-                        </option>
-                      ))}
-                    </Select>
-                  </div>
-                </div>
-
-                {line.productId && (() => {
-                  const rawStock = stockByProductId.get(line.productId);
-                  const avail = rawStock?.availableQty ?? 0;
-                  const reqQty = Number(line.quantity || 0);
-                  const isSufficient = avail >= reqQty;
-                  const unitName =
-                    line.units.find((u) => u.id === line.unitId)?.unitName ||
-                    line.product?.baseUnit ||
-                    rawStock?.unit ||
-                    "units";
-                  return (
-                    <div className="sm:col-span-2 flex items-center justify-between text-[11px] bg-white border border-slate-200 rounded px-2.5 py-1.5 mt-0.5">
-                      <span className="text-slate-600">Existing raw material stock:</span>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold text-slate-800">
-                          {avail.toLocaleString()} {unitName}
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                            isSufficient
-                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                              : "bg-rose-100 text-rose-800 border border-rose-200"
-                          }`}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-start">
+                      <div className="space-y-1.5 sm:col-span-6">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Material {index + 1} <span className="text-rose-500">*</span>
+                        </label>
+                        <Select
+                          value={line.productId}
+                          onChange={(event) => {
+                            const productId = event.target.value;
+                            setInputLines((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, productId, unitId: "" }
+                                  : item,
+                              ),
+                            );
+                          }}
+                          required
                         >
-                          {isSufficient
-                            ? "Sufficient"
-                            : `Short by ${(reqQty - avail).toFixed(1)}`}
-                        </span>
+                          <option value="">Select a raw material</option>
+                          {rawMaterials.map((product) => (
+                            <option
+                              key={product.id}
+                              value={product.id}
+                              disabled={effectiveInputLines.some(
+                                (other, otherIndex) =>
+                                  otherIndex !== index &&
+                                  other.productId === product.id,
+                              )}
+                            >
+                              {product.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <Input
+                          label="Quantity"
+                          type="number"
+                          value={line.quantity}
+                          onChange={(event) =>
+                            setInputLines((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, quantity: Number(event.target.value) }
+                                  : item,
+                              ),
+                            )
+                          }
+                          required
+                          min={line.product?.quantityPrecision === 0 ? 1 : 0.01}
+                          step={line.product?.quantityPrecision === 0 ? 1 : "any"}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5 sm:col-span-3">
+                        <label className="block text-xs font-medium text-slate-700">
+                          Unit <span className="text-rose-500">*</span>
+                        </label>
+                        <Select
+                          value={line.unitId}
+                          onChange={(event) =>
+                            setInputLines((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, unitId: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          required
+                          disabled={!line.units.length}
+                        >
+                          {!line.units.length && (
+                            <option value="">Select item</option>
+                          )}
+                          {line.units.map((unit) => (
+                            <option key={unit.id} value={unit.id}>
+                              {unit.unitName}
+                            </option>
+                          ))}
+                        </Select>
                       </div>
                     </div>
-                  );
-                })()}
 
-                {effectiveInputLines.length > 1 && (
-                  <div className="sm:col-span-2 sm:text-right">
-                    <button
-                      type="button"
-                      className="text-[11px] font-medium text-rose-700 hover:underline"
-                      onClick={() =>
-                        setInputLines((current) =>
-                          current.filter((_, itemIndex) => itemIndex !== index),
-                        )
-                      }
-                    >
-                      Remove material
-                    </button>
+                    {(line.productId || effectiveInputLines.length > 1) && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
+                        {line.productId ? (
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="text-slate-500">
+                              Available:{" "}
+                              <strong className="font-semibold text-slate-800">
+                                {avail.toLocaleString()} {unitName}
+                              </strong>
+                            </span>
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                isSufficient
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : "border-rose-200 bg-rose-50 text-rose-700"
+                              }`}
+                            >
+                              {isSufficient
+                                ? "Enough in stock"
+                                : `Short by ${(reqQty - avail).toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unitName}`}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">
+                            Pick a material to check stock
+                          </span>
+                        )}
+
+                        {effectiveInputLines.length > 1 && (
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 transition-colors"
+                            onClick={() =>
+                              setInputLines((current) =>
+                                current.filter((_, itemIndex) => itemIndex !== index),
+                              )
+                            }
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          </section>
 
-          <div className="pt-3 border-t border-slate-100 flex flex-wrap justify-between items-center gap-2">
+          {/* Section 3: Results & notes (optional) */}
+          <section className="space-y-3 rounded-xl border border-slate-200/90 bg-slate-50/50 p-4">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-[11px] font-bold text-white">
+                3
+              </span>
+              <div>
+                <h4 className="text-xs font-semibold text-slate-900">
+                  Results &amp; notes{" "}
+                  <span className="font-normal text-slate-500">(optional for draft)</span>
+                </h4>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-start">
+              <Input
+                label="Actual output"
+                type="number"
+                value={actualQty}
+                onChange={(event) => setActualQty(event.target.value)}
+                min={0.01}
+                step="any"
+                placeholder="e.g. 24"
+                helperText="Required before submitting for approval."
+              />
+              <Input
+                label="Wastage"
+                type="number"
+                value={wastage}
+                onChange={(event) => setWastage(event.target.value)}
+                min={0}
+                step="any"
+                placeholder="e.g. 1"
+                helperText="Any damaged or unused amount."
+              />
+            </div>
+
+            <Input
+              label="Notes"
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Optional instructions or remarks for this batch"
+            />
+          </section>
+
+          <div className="sticky -bottom-6 -mx-6 mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white/95 px-6 py-3.5 backdrop-blur-xs">
             <Button
               type="button"
               variant="ghost"
@@ -1723,7 +1783,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
               </Button>
               <Button
                 variant="primary"
-                size="lg"
+                size="md"
                 type="button"
                 isLoading={
                   (createMutation.isPending && submittingAfterSave) ||
@@ -1731,7 +1791,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                 }
                 onClick={() => handleSaveDraft(true)}
               >
-                Save &amp; Submit for Approval
+                Save &amp; Submit
               </Button>
             </div>
           </div>

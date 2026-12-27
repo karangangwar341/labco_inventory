@@ -69,20 +69,83 @@ const DEFAULT_SETTINGS: NotificationSettings = {
   },
 };
 
-const APPROVAL_LABELS = [
-  ['stockRequests.STOCK_IN', 'Stock-in requests'],
-  ['stockRequests.STOCK_OUT', 'Stock-out requests'],
-  ['stockRequests.DISPATCH', 'Dispatches to projects'],
-  ['stockRequests.TRANSFER', 'Warehouse transfers'],
-  ['stockRequests.ADJUSTMENT', 'Physical count adjustments'],
-  ['shipmentReceipt', 'Shipment receipt confirmation'],
-  ['manufacturing', 'Manufacturing runs'],
-  ['departmentIssue', 'Department issue batches'],
-  ['departmentReturn', 'Department returns'],
-  ['processLog', 'Daily process logs'],
-  ['imports.stockIn', 'Stock-in imports'],
-  ['imports.stockOut', 'Stock-out imports'],
-] as const;
+const APPROVAL_GROUPS: {
+  title: string;
+  description: string;
+  items: { key: string; label: string; hint?: string }[];
+}[] = [
+  {
+    title: 'Stock movements & transfers',
+    description: 'Requests that add, remove, or move stock between locations.',
+    items: [
+      { key: 'stockRequests.STOCK_IN', label: 'Stock-in requests' },
+      { key: 'stockRequests.STOCK_OUT', label: 'Stock-out requests' },
+      { key: 'stockRequests.DISPATCH', label: 'Dispatches to projects' },
+      { key: 'stockRequests.TRANSFER', label: 'Warehouse transfers' },
+      {
+        key: 'shipmentReceipt',
+        label: 'Approval after shipment arrives',
+        hint: 'When on, Super Admin approves the project’s received count before stock is added.',
+      },
+    ],
+  },
+  {
+    title: 'Project operations',
+    description: 'Daily usage, returns, manufacturing, and process logs.',
+    items: [
+      { key: 'manufacturing', label: 'Manufacturing runs' },
+      { key: 'departmentIssue', label: 'Department issue batches' },
+      { key: 'departmentReturn', label: 'Department returns' },
+      { key: 'processLog', label: 'Daily process logs' },
+    ],
+  },
+  {
+    title: 'Counts & bulk imports',
+    description: 'Corrections and spreadsheet or bill uploads.',
+    items: [
+      { key: 'stockRequests.ADJUSTMENT', label: 'Physical count adjustments' },
+      { key: 'imports.stockIn', label: 'Stock-in imports' },
+      { key: 'imports.stockOut', label: 'Stock-out imports' },
+    ],
+  },
+];
+
+function getApprovalEnabled(settings: NotificationSettings, key: string): boolean {
+  const [group, field] = key.split('.');
+  if (field) {
+    return Boolean((settings.approvalRequirements[group as 'stockRequests' | 'imports'] as Record<string, boolean>)[field]);
+  }
+  return Boolean(settings.approvalRequirements[group as 'shipmentReceipt' | 'manufacturing' | 'departmentIssue' | 'departmentReturn' | 'processLog']);
+}
+
+function ToggleSwitch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/30 ${
+        checked ? 'bg-blue-600' : 'bg-slate-300'
+      }`}
+    >
+      <span
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform duration-150 ${
+          checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
+        }`}
+      />
+    </button>
+  );
+}
 
 function setApprovalRequirement(settings: NotificationSettings, key: string, value: boolean): NotificationSettings {
   const [group, field] = key.split('.');
@@ -244,80 +307,191 @@ export function SystemSettingsForm() {
   if (settingsQuery.isLoading) return <LoadingState message="Loading system settings..." />;
   if (settingsQuery.error) return <ErrorState message={settingsQuery.error instanceof Error ? settingsQuery.error.message : 'Could not load system settings.'} onRetry={() => settingsQuery.refetch()} />;
 
+  const allApprovalKeys = APPROVAL_GROUPS.flatMap((g) => g.items.map((i) => i.key));
+  const reviewCount = allApprovalKeys.filter((k) => getApprovalEnabled(draft, k)).length;
+  const instantCount = allApprovalKeys.length - reviewCount;
+  const baseline = settingsQuery.data ?? DEFAULT_SETTINGS;
+  const isDirty =
+    draft.receiptConfirmationEnabled !== baseline.receiptConfirmationEnabled ||
+    draft.soundEnabled !== baseline.soundEnabled ||
+    allApprovalKeys.some((k) => getApprovalEnabled(draft, k) !== getApprovalEnabled(baseline, k));
+
   return (
     <div className="max-w-4xl space-y-5">
-      <PageHeader title="System Settings" />
-      {notice && <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] p-3 text-sm text-[#18794e]">{notice}</div>}
-      {saveMutation.error && <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] p-3 text-sm text-[#b42318]">{saveMutation.error instanceof Error ? saveMutation.error.message : 'Could not save settings.'}</div>}
+      <PageHeader
+        title="System Settings"
+        description="Choose which actions need Super Admin review and manage everyday preferences."
+      />
+      {notice && <div role="status" className="rounded-lg border border-[#bbf7d0] bg-[#ecfdf3] px-3.5 py-2.5 text-xs font-medium text-[#18794e]">{notice}</div>}
+      {saveMutation.error && <div role="alert" className="rounded-lg border border-[#fecdca] bg-[#fef3f2] px-3.5 py-2.5 text-xs font-medium text-[#b42318]">{saveMutation.error instanceof Error ? saveMutation.error.message : 'Could not save settings.'}</div>}
 
       <form onSubmit={save} className="space-y-4">
-        <section className="space-y-3 rounded-xl border border-[#dbe3ee] bg-white p-4">
-          <div>
-            <h2 className="text-base font-semibold text-[#172033]">Approval Requirements</h2>
-            <p className="mt-1 text-sm text-[#5b6678]">Select which workflows require Super Admin review before updating stock balances.</p>
-          </div>
-          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 pt-1">
-            {APPROVAL_LABELS.map(([key, label]) => {
-              const [group, field] = key.split('.');
-              const enabled = field
-                ? Boolean((draft.approvalRequirements[group as 'stockRequests' | 'imports'] as Record<string, boolean>)[field])
-                : Boolean(draft.approvalRequirements[group as 'shipmentReceipt' | 'manufacturing' | 'departmentIssue' | 'departmentReturn' | 'processLog']);
-              return (
-                <div key={key} className="p-2.5 rounded-lg border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-colors">
-                  <label className="flex items-start gap-2.5 text-sm font-medium text-[#172033] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 h-4 w-4"
-                      checked={enabled}
-                      onChange={(event) => setDraft((current) => setApprovalRequirement(current, key, event.target.checked))}
-                    />
-                    <div>
-                      <span>{label}</span>
-                      <p className="text-[11px] font-normal text-slate-500 mt-0.5">
-                        {enabled ? 'Requires Super Admin review' : 'Updates stock immediately'}
-                      </p>
-                    </div>
-                  </label>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        <section className="space-y-3 rounded-xl border border-[#dbe3ee] bg-white p-4">
-          <div>
-            <h2 className="text-base font-semibold text-[#172033]">Shipment receipt confirmation</h2>
-            <p className="mt-1 text-sm text-[#5b6678]">When enabled, a sent dispatch waits for the project to confirm what arrived. When disabled, stock moves to the project right away when approved.</p>
-          </div>
-          <label className="flex min-h-11 items-center gap-3 text-sm text-[#172033]">
-            <input type="checkbox" checked={draft.receiptConfirmationEnabled} onChange={(event) => setDraft({ ...draft, receiptConfirmationEnabled: event.target.checked })} />
-            Require receipt confirmation
-          </label>
-        </section>
-
-        <section className="space-y-3 rounded-xl border border-[#dbe3ee] bg-white p-4">
-          <div><h2 className="text-base font-semibold text-[#172033]">Notification sound</h2></div>
-          <label className="flex min-h-11 items-center gap-3 text-sm text-[#172033]"><input type="checkbox" checked={draft.soundEnabled} onChange={(event) => setDraft({ ...draft, soundEnabled: event.target.checked })} />Play sound for in-app notifications</label>
-        </section>
-
-        <section className="space-y-3 rounded-xl border border-[#dbe3ee] bg-white p-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="overflow-hidden rounded-xl border border-[#dbe3ee] bg-white">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
-              <h2 className="text-base font-semibold text-[#172033]">Measurement Units &amp; Packaging Formats</h2>
-              <p className="mt-1 text-sm text-[#5b6678]">
-                Manage global standard units (vials, boxes, packs, volumes, weights) available across catalog items and requests.
+              <h2 className="text-base font-semibold text-[#172033]">Approval requirements</h2>
+              <p className="mt-0.5 text-xs text-[#5b6678]">
+                Turn a switch off if a workflow should update stock immediately without waiting for review.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-blue-700">
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
+                {reviewCount} need review
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                {instantCount} instant
+              </span>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {APPROVAL_GROUPS.map((group) => (
+              <div key={group.title} className="px-5 py-4 space-y-3">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    {group.title}
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">{group.description}</p>
+                </div>
+
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {group.items.map((item) => {
+                    const enabled = getApprovalEnabled(draft, item.key);
+                    return (
+                      <div
+                        key={item.key}
+                        onClick={() =>
+                          setDraft((current) => setApprovalRequirement(current, item.key, !enabled))
+                        }
+                        className={`flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors cursor-pointer ${
+                          enabled
+                            ? 'border-blue-100 bg-blue-50/30 hover:bg-blue-50/60'
+                            : 'border-slate-200/80 bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-xs font-semibold text-[#172033]">
+                              {item.label}
+                            </span>
+                          </div>
+                          <p className={`mt-0.5 text-[11px] ${enabled ? 'text-blue-700' : 'text-amber-700'}`}>
+                            {enabled ? 'Needs Super Admin review' : 'Updates stock immediately'}
+                          </p>
+                          {item.hint && (
+                            <p className="mt-1 text-[11px] text-slate-500">{item.hint}</p>
+                          )}
+                        </div>
+                        <div onClick={(e) => e.stopPropagation()} className="pt-0.5">
+                          <ToggleSwitch
+                            checked={enabled}
+                            label={item.label}
+                            onChange={(next) =>
+                              setDraft((current) => setApprovalRequirement(current, item.key, next))
+                            }
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <section className="rounded-xl border border-[#dbe3ee] bg-white p-5 space-y-4 lg:col-span-2">
+            <div>
+              <h2 className="text-sm font-semibold text-[#172033]">Dispatch &amp; alerts</h2>
+              <p className="mt-0.5 text-xs text-[#5b6678]">
+                Everyday delivery and notification behavior.
+              </p>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              <div className="flex items-start justify-between gap-4 pb-3.5">
+                <div>
+                  <p className="text-xs font-semibold text-[#172033]">
+                    Ask project to confirm received shipments
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#5b6678]">
+                    {draft.receiptConfirmationEnabled
+                      ? 'Sent dispatches wait until the project confirms what arrived.'
+                      : 'Stock moves to the project right away when a dispatch is approved.'}
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={draft.receiptConfirmationEnabled}
+                  label="Ask project to confirm received shipments"
+                  onChange={(next) => setDraft({ ...draft, receiptConfirmationEnabled: next })}
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-4 pt-3.5">
+                <div>
+                  <p className="text-xs font-semibold text-[#172033]">Notification sound</p>
+                  <p className="mt-0.5 text-[11px] text-[#5b6678]">
+                    Play a short chime when a new in-app notification arrives.
+                  </p>
+                </div>
+                <ToggleSwitch
+                  checked={draft.soundEnabled}
+                  label="Notification sound"
+                  onChange={(next) => setDraft({ ...draft, soundEnabled: next })}
+                />
+              </div>
+            </div>
+          </section>
+
+          <section className="flex flex-col justify-between rounded-xl border border-[#dbe3ee] bg-white p-5 space-y-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#172033]">Units &amp; packaging</h2>
+              <p className="mt-1 text-xs text-[#5b6678]">
+                Manage shared units (vials, boxes, packs, weights) used across the catalog and requests.
               </p>
             </div>
             <Link
               href="/catalog?tab=UNITS"
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors border border-blue-200 shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
             >
               <span>Open Units →</span>
             </Link>
-          </div>
-        </section>
+          </section>
+        </div>
 
-        <div className="flex justify-end"><Button type="submit" disabled={saveMutation.isPending}>{saveMutation.isPending ? 'Saving...' : 'Save settings'}</Button></div>
+        <div
+          className={`sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 shadow-sm transition-colors ${
+            isDirty
+              ? 'border-amber-200 bg-amber-50/95 backdrop-blur-xs'
+              : 'border-slate-200 bg-white/95 backdrop-blur-xs'
+          }`}
+        >
+          <span className={`inline-flex items-center gap-2 text-xs font-medium ${isDirty ? 'text-amber-800' : 'text-slate-500'}`}>
+            <span className={`h-2 w-2 rounded-full ${isDirty ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+            {isDirty ? 'You have unsaved changes' : 'All settings saved'}
+          </span>
+          <div className="flex items-center gap-2">
+            {isDirty && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setDraft(baseline);
+                  setNotice(null);
+                }}
+              >
+                Discard
+              </Button>
+            )}
+            <Button type="submit" disabled={saveMutation.isPending || !isDirty} isLoading={saveMutation.isPending} loadingText="Saving...">
+              Save settings
+            </Button>
+          </div>
+        </div>
       </form>
 
       {/* AI Bill & Invoice Scanning Configuration (Collapsed by default) */}
