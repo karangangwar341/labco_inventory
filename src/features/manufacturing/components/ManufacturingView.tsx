@@ -1415,17 +1415,17 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
         onClose={() => setIsModalOpen(false)}
         title={editingRun ? "Edit production draft" : "Start a production run"}
         description="Saves as a draft first. Stock only changes after approval."
-        maxWidth="2xl"
+        maxWidth="4xl"
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSaveDraft(false);
           }}
-          className="space-y-5 text-xs"
+          className="space-y-3.5 text-xs"
         >
-          {/* Section 1: What are you making? */}
-          <section className="space-y-3.5 rounded-xl border border-slate-200/90 bg-slate-50/50 p-4">
+          {/* Section 1: Product to make */}
+          <section className="space-y-2.5 rounded-xl border border-slate-200/90 bg-slate-50/60 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
@@ -1462,43 +1462,46 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
               })()}
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-700">
-                Finished product <span className="text-rose-500">*</span>
-              </label>
-              <Select
-                value={effectiveYieldProductId}
-                onChange={(e) => {
-                  setYieldProductId(e.target.value);
-                  setYieldUnitId("");
-                }}
-                required
-              >
-                {!manufacturedProducts.length && (
-                  <option value="">
-                    No approved manufactured products in your catalog
-                  </option>
-                )}
-                {manufacturedProducts.map((prod) => (
-                  <option key={prod.id} value={prod.id}>
-                    {prod.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-start">
+              <div className="space-y-1.5 sm:col-span-6">
+                <label className="block text-xs font-medium text-slate-700">
+                  Finished product <span className="text-rose-500">*</span>
+                </label>
+                <Select
+                  value={effectiveYieldProductId}
+                  onChange={(e) => {
+                    setYieldProductId(e.target.value);
+                    setYieldUnitId("");
+                  }}
+                  required
+                >
+                  {!manufacturedProducts.length && (
+                    <option value="">
+                      No approved manufactured products in your catalog
+                    </option>
+                  )}
+                  {manufacturedProducts.map((prod) => (
+                    <option key={prod.id} value={prod.id}>
+                      {prod.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 items-start">
-              <Input
-                label="Planned quantity"
-                type="number"
-                value={yieldQty}
-                onChange={(e) => setYieldQty(Number(e.target.value))}
-                required
-                min={1}
-                placeholder="e.g. 25"
-              />
+              <div className="sm:col-span-2">
+                <Input
+                  label="Planned qty"
+                  type="number"
+                  value={yieldQty}
+                  onChange={(e) => setYieldQty(Number(e.target.value))}
+                  required
+                  min={1}
+                  placeholder="25"
+                />
+              </div>
+
               {yieldUnits.length > 0 ? (
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700">
                     Unit <span className="text-rose-500">*</span>
                   </label>
@@ -1515,31 +1518,34 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                   </Select>
                 </div>
               ) : (
-                <div />
+                <div className="hidden sm:block sm:col-span-2" />
               )}
-              <Input
-                label="Batch / cycle code"
-                value={productionReference}
-                onChange={(event) => setProductionReference(event.target.value)}
-                placeholder="e.g. BATCH-01 (optional)"
-              />
+
+              <div className="sm:col-span-2">
+                <Input
+                  label="Batch code"
+                  value={productionReference}
+                  onChange={(event) => setProductionReference(event.target.value)}
+                  placeholder="Optional"
+                />
+              </div>
             </div>
           </section>
 
           {/* Section 2: Raw materials used */}
-          <section className="space-y-3 rounded-xl border border-slate-200/90 bg-white p-4">
+          <section className="space-y-2.5 rounded-xl border border-slate-200/90 bg-white p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[11px] font-bold text-white">
                   2
                 </span>
-                <div>
+                <div className="flex flex-wrap items-baseline gap-x-2">
                   <h4 className="text-xs font-semibold text-slate-900">
                     Raw materials used
                   </h4>
-                  <p className="text-[11px] text-slate-500">
-                    Choose items and amounts deducted when this run is posted.
-                  </p>
+                  <span className="text-[11px] text-slate-500">
+                    Deducted when this run is posted
+                  </span>
                 </div>
               </div>
               {effectiveInputLines.length < rawMaterials.length && (
@@ -1559,7 +1565,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
               )}
             </div>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {effectiveInputLines.map((line, index) => {
                 const rawStock = line.productId
                   ? stockByProductId.get(line.productId)
@@ -1576,14 +1582,14 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                 return (
                   <div
                     key={index}
-                    className={`rounded-xl border p-3 transition-colors ${
+                    className={`rounded-xl border px-3 py-2.5 transition-colors ${
                       line.productId && !isSufficient
                         ? "border-rose-200 bg-rose-50/40"
                         : "border-slate-200 bg-slate-50/60"
                     }`}
                   >
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-start">
-                      <div className="space-y-1.5 sm:col-span-6">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 items-start">
+                      <div className="space-y-1.5 sm:col-span-7">
                         <label className="block text-xs font-medium text-slate-700">
                           Material {index + 1} <span className="text-rose-500">*</span>
                         </label>
@@ -1618,7 +1624,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                         </Select>
                       </div>
 
-                      <div className="sm:col-span-3">
+                      <div className="sm:col-span-2">
                         <Input
                           label="Quantity"
                           type="number"
@@ -1669,9 +1675,9 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                     </div>
 
                     {(line.productId || effectiveInputLines.length > 1) && (
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                         {line.productId ? (
-                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="text-slate-500">
                               Available:{" "}
                               <strong className="font-semibold text-slate-800">
@@ -1691,7 +1697,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                             </span>
                           </div>
                         ) : (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-slate-400">
                             Pick a material to check stock
                           </span>
                         )}
@@ -1699,7 +1705,7 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
                         {effectiveInputLines.length > 1 && (
                           <button
                             type="button"
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50 transition-colors"
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium text-rose-700 hover:bg-rose-50 transition-colors"
                             onClick={() =>
                               setInputLines((current) =>
                                 current.filter((_, itemIndex) => itemIndex !== index),
@@ -1718,51 +1724,54 @@ export function ManufacturingView({ projectId: propProjectId, hideHeader }: Manu
           </section>
 
           {/* Section 3: Results & notes (optional) */}
-          <section className="space-y-3 rounded-xl border border-slate-200/90 bg-slate-50/50 p-4">
+          <section className="space-y-2.5 rounded-xl border border-slate-200/90 bg-slate-50/60 p-3.5">
             <div className="flex items-center gap-2">
               <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-[11px] font-bold text-white">
                 3
               </span>
-              <div>
-                <h4 className="text-xs font-semibold text-slate-900">
-                  Results &amp; notes{" "}
-                  <span className="font-normal text-slate-500">(optional for draft)</span>
-                </h4>
+              <h4 className="text-xs font-semibold text-slate-900">
+                Results &amp; notes{" "}
+                <span className="font-normal text-slate-500">
+                  (optional for draft · actual output required to submit)
+                </span>
+              </h4>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-start">
+              <div className="sm:col-span-3">
+                <Input
+                  label="Actual output"
+                  type="number"
+                  value={actualQty}
+                  onChange={(event) => setActualQty(event.target.value)}
+                  min={0.01}
+                  step="any"
+                  placeholder="e.g. 24"
+                />
+              </div>
+              <div className="sm:col-span-3">
+                <Input
+                  label="Wastage"
+                  type="number"
+                  value={wastage}
+                  onChange={(event) => setWastage(event.target.value)}
+                  min={0}
+                  step="any"
+                  placeholder="e.g. 1"
+                />
+              </div>
+              <div className="sm:col-span-6">
+                <Input
+                  label="Notes"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder="Optional instructions or remarks for this batch"
+                />
               </div>
             </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 items-start">
-              <Input
-                label="Actual output"
-                type="number"
-                value={actualQty}
-                onChange={(event) => setActualQty(event.target.value)}
-                min={0.01}
-                step="any"
-                placeholder="e.g. 24"
-                helperText="Required before submitting for approval."
-              />
-              <Input
-                label="Wastage"
-                type="number"
-                value={wastage}
-                onChange={(event) => setWastage(event.target.value)}
-                min={0}
-                step="any"
-                placeholder="e.g. 1"
-                helperText="Any damaged or unused amount."
-              />
-            </div>
-
-            <Input
-              label="Notes"
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              placeholder="Optional instructions or remarks for this batch"
-            />
           </section>
 
-          <div className="sticky -bottom-6 -mx-6 mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white/95 px-6 py-3.5 backdrop-blur-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3">
             <Button
               type="button"
               variant="ghost"
