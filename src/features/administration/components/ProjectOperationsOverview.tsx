@@ -119,6 +119,8 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
   const [deptCustomEnd, setDeptCustomEnd] = useState("");
   const [expandedIndents, setExpandedIndents] = useState<Record<string, boolean>>({});
   const [indentSearchTerm, setIndentSearchTerm] = useState("");
+  const [stockSearchTerm, setStockSearchTerm] = useState("");
+  const [stockStatusFilter, setStockStatusFilter] = useState<"ALL" | "HEALTHY" | "LOW" | "OUT" | "RESERVED">("ALL");
   const [showBulkCatalogModal, setShowBulkCatalogModal] = useState(false);
   const [showCloneCatalogModal, setShowCloneCatalogModal] = useState(false);
 
@@ -231,7 +233,7 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
   const ledger = overviewQuery.data?.ledger ?? [];
   const manufacturedProducts = overviewQuery.data?.manufacturedProducts ?? [];
 
-  // Aggregate stock
+  // Aggregate stock (including low-stock threshold & alert state)
   const stockByProduct = new Map<string, ReportRow>();
   for (const row of stock) {
     const name = getText(row, "productName", "Product");
@@ -243,6 +245,8 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
       usableQuantity: 0,
       availableQuantity: 0,
       reservedQuantity: 0,
+      minThreshold: 0,
+      lowStockAlert: false,
     };
     for (const field of [
       "usableQuantity",
@@ -251,8 +255,59 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
     ]) {
       previous[field] = getNumber(previous, field) + getNumber(row, field);
     }
+    previous.minThreshold = Math.max(getNumber(previous, "minThreshold"), getNumber(row, "minThreshold"));
+    previous.lowStockAlert = Boolean(previous.lowStockAlert || row.lowStockAlert);
     stockByProduct.set(productId, previous);
   }
+
+  const allStockRows = Array.from(stockByProduct.values()).map((row) => {
+    const available = getNumber(row, "availableQuantity");
+    const reserved = getNumber(row, "reservedQuantity");
+    const minThreshold = getNumber(row, "minThreshold");
+    const isOut = available <= 0;
+    const isLow = !isOut && ((minThreshold > 0 && available < minThreshold) || Boolean(row.lowStockAlert));
+    return {
+      ...row,
+      available,
+      reserved,
+      minThreshold,
+      isOut,
+      isLow,
+      healthStatus: isOut ? ("OUT" as const) : isLow ? ("LOW" as const) : ("HEALTHY" as const),
+    };
+  });
+
+  const totalAvailableUnits = allStockRows.reduce((sum, r) => sum + r.available, 0);
+  const totalReservedUnits = allStockRows.reduce((sum, r) => sum + r.reserved, 0);
+  const lowStockCount = allStockRows.filter((r) => r.isLow).length;
+  const outOfStockCount = allStockRows.filter((r) => r.isOut).length;
+  const reservedProductsCount = allStockRows.filter((r) => r.reserved > 0).length;
+  const healthyStockCount = allStockRows.filter((r) => r.healthStatus === "HEALTHY").length;
+  const stockAlertCount = lowStockCount + outOfStockCount;
+
+  const filteredStockRows = allStockRows
+    .filter((row) => {
+      if (stockStatusFilter === "HEALTHY") return row.healthStatus === "HEALTHY";
+      if (stockStatusFilter === "LOW") return row.isLow;
+      if (stockStatusFilter === "OUT") return row.isOut;
+      if (stockStatusFilter === "RESERVED") return row.reserved > 0;
+      return true;
+    })
+    .filter((row) => {
+      if (!stockSearchTerm.trim()) return true;
+      const q = stockSearchTerm.trim().toLowerCase();
+      return (
+        getText(row, "productName", "").toLowerCase().includes(q) ||
+        getText(row, "baseUnit", "").toLowerCase().includes(q)
+      );
+    })
+    .sort((a, b) => {
+      const rank = { OUT: 0, LOW: 1, HEALTHY: 2 };
+      if (rank[a.healthStatus] !== rank[b.healthStatus]) {
+        return rank[a.healthStatus] - rank[b.healthStatus];
+      }
+      return getText(a, "productName", "").localeCompare(getText(b, "productName", ""));
+    });
 
   // Department counts
   const departments = new Map<
@@ -270,13 +325,15 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
     counts.issuedQty += getNumber(row, "baseQuantity");
     departments.set(name, counts);
   }
+  const totalDeptIssuedQty = Array.from(departments.values()).reduce(
+    (sum, c) => sum + c.issuedQty,
+    0,
+  );
   const maxActivity = Math.max(
     1,
     ...Array.from(departments.values()).map((counts) => counts.issuedQty),
   );
-  const activeProducts = Array.from(stockByProduct.values()).filter(
-    (row) => getNumber(row, "availableQuantity") > 0,
-  ).length;
+  const activeProducts = allStockRows.filter((row) => row.available > 0).length;
   const approvedRuns = production.filter(
     (row) => row.status === "APPROVED",
   ).length;
@@ -422,121 +479,135 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
     );
   }
 
+  const editStockHref = overviewQuery.data?.projectLocationId
+    ? `/inventory?mode=edit&locationId=${encodeURIComponent(overviewQuery.data.projectLocationId)}`
+    : "/inventory?mode=edit";
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={`${project.name} Operations`}
-        description="Consolidated overview of project inventory balances, manufacturing runs, workforce, and clinical department activity."
+        description="Stock balances, production runs, staff, and department usage."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href={
-                overviewQuery.data?.projectLocationId
-                  ? `/inventory?mode=edit&locationId=${encodeURIComponent(overviewQuery.data.projectLocationId)}`
-                  : "/inventory?mode=edit"
-              }
-            >
+            <Link href={editStockHref}>
               <Button variant="primary" size="sm">
-                Initial Stock &amp; Direct Edit
+                Edit Initial Stock
               </Button>
             </Link>
             <Link href="/admin/projects">
-            <Button variant="secondary">←  Back to Projects</Button>
-          </Link>
+              <Button variant="secondary" size="sm">
+                <span className="inline-flex items-center gap-1.5">
+                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                  </svg>
+                  <span>Back to Projects</span>
+                </span>
+              </Button>
+            </Link>
           </div>
         }
       />
 
-      {/* Project Meta Banner */}
-      <Card className="border-slate-200/90 shadow-2xs">
-        <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Project Settings &amp; Access
-              </span>
-              <Badge variant={project.status === "INACTIVE" ? "neutral" : "success"} size="sm">
-                {project.status ?? "ACTIVE"}
-              </Badge>
-              <Badge
-                variant={project.aiFeatureEnabled === false ? "neutral" : "primary"}
-                size="sm"
-              >
-                {project.aiFeatureEnabled === false ? "AI Scanning: Disabled" : "AI Scanning: Enabled"}
-              </Badge>
-            </div>
+      {/* Compact Project Access & Status Strip */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200/90 bg-white px-4 py-3 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 min-w-0">
+          <div className="inline-flex items-center gap-2">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                project.status === "INACTIVE" ? "bg-slate-400" : "bg-emerald-500"
+              }`}
+            />
+            <span className="text-xs font-semibold text-slate-800">
+              {project.status === "INACTIVE" ? "Inactive" : "Active project"}
+            </span>
+          </div>
+          <span className="hidden sm:inline-block h-4 w-px bg-slate-200" />
+          <div className="min-w-0">
             <p className="text-xs text-slate-600">
-              Allow this project&apos;s Project Admin to use AI auto-fill for scanning bills and department indent slips.
+              <span className="font-semibold text-slate-800">Bill &amp; indent scanning:</span>{" "}
+              Lets Project Admin auto-fill bills and indent slips.
             </p>
             {aiToggleFeedback && (
-              <p className="text-xs font-medium text-emerald-700">{aiToggleFeedback}</p>
+              <p className="text-[11px] font-medium text-emerald-700 mt-0.5">{aiToggleFeedback}</p>
             )}
             {aiToggleError && (
-              <p className="text-xs font-medium text-red-600">{aiToggleError}</p>
+              <p className="text-[11px] font-medium text-red-600 mt-0.5">{aiToggleError}</p>
             )}
           </div>
+        </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <label className="inline-flex items-center gap-2.5 cursor-pointer select-none rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 hover:bg-slate-100/80 transition-colors">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                checked={project.aiFeatureEnabled !== false}
-                disabled={toggleAiAccessMutation.isPending}
-                onChange={(e) => toggleAiAccessMutation.mutate(e.target.checked)}
-              />
-              <span className="text-xs font-semibold text-slate-800">
-                {toggleAiAccessMutation.isPending
-                  ? "Saving..."
-                  : project.aiFeatureEnabled === false
-                  ? "Enable AI Feature"
-                  : "AI Feature Enabled"}
-              </span>
-            </label>
-          </div>
-        </CardContent>
-      </Card>
-
+        <div className="flex items-center gap-2.5 shrink-0">
+          <span className="text-[11px] font-semibold text-slate-600">
+            {toggleAiAccessMutation.isPending
+              ? "Saving..."
+              : project.aiFeatureEnabled === false
+                ? "Off"
+                : "On"}
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={project.aiFeatureEnabled !== false}
+            aria-label="Enable bill and indent scanning for this project"
+            disabled={toggleAiAccessMutation.isPending}
+            onClick={() => toggleAiAccessMutation.mutate(project.aiFeatureEnabled === false)}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500/30 disabled:opacity-60 ${
+              project.aiFeatureEnabled === false ? "bg-slate-300" : "bg-blue-600"
+            }`}
+          >
+            <span
+              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-xs transition-transform duration-150 ${
+                project.aiFeatureEnabled === false ? "translate-x-[3px]" : "translate-x-[18px]"
+              }`}
+            />
+          </button>
+        </div>
+      </div>
 
       {/* Sub-Tabs Navigation Bar */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-3">
         <button
           type="button"
           onClick={() => handleTabChange("OVERVIEW")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "OVERVIEW"
+          className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            activeTab === "OVERVIEW"
               ? "bg-blue-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
-            }`}
+          }`}
         >
-          <span>Overview &amp; Balances</span>
+          <span>Overview</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange("PROCESSES")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "PROCESSES"
+          className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            activeTab === "PROCESSES"
               ? "bg-blue-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
-            }`}
+          }`}
         >
-          <span>Daily Processes &amp; Consumables</span>
+          <span>Daily Processes</span>
         </button>
 
         <button
           type="button"
           onClick={() => handleTabChange("MANUFACTURING")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "MANUFACTURING"
+          className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            activeTab === "MANUFACTURING"
               ? "bg-blue-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
-            }`}
+          }`}
         >
           <span>Production Runs</span>
           {production.length > 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeTab === "MANUFACTURING"
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                activeTab === "MANUFACTURING"
                   ? "bg-blue-500 text-white"
                   : "bg-slate-200 text-slate-700"
-                }`}
+              }`}
             >
               {production.length}
             </span>
@@ -546,10 +617,11 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
         <button
           type="button"
           onClick={() => handleTabChange("STAFF")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "STAFF"
+          className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            activeTab === "STAFF"
               ? "bg-blue-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
-            }`}
+          }`}
         >
           <span>Staff</span>
         </button>
@@ -557,18 +629,20 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
         <button
           type="button"
           onClick={() => handleTabChange("DEPARTMENTS")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "DEPARTMENTS"
+          className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            activeTab === "DEPARTMENTS"
               ? "bg-blue-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
-            }`}
+          }`}
         >
           <span>Departments</span>
           {departments.size > 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeTab === "DEPARTMENTS"
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                activeTab === "DEPARTMENTS"
                   ? "bg-blue-500 text-white"
                   : "bg-slate-200 text-slate-700"
-                }`}
+              }`}
             >
               {departments.size}
             </span>
@@ -578,18 +652,20 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
         <button
           type="button"
           onClick={() => handleTabChange("LEDGER")}
-          className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${activeTab === "LEDGER"
+          className={`flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+            activeTab === "LEDGER"
               ? "bg-blue-600 text-white shadow-2xs"
               : "bg-slate-100 text-slate-600 hover:text-slate-900 hover:bg-slate-200/80"
-            }`}
+          }`}
         >
-          <span>Production Movements</span>
+          <span>Movements</span>
           {manufacturingMovements.length > 0 && (
             <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeTab === "LEDGER"
+              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                activeTab === "LEDGER"
                   ? "bg-blue-500 text-white"
                   : "bg-slate-200 text-slate-700"
-                }`}
+              }`}
             >
               {manufacturingMovements.length}
             </span>
@@ -604,78 +680,329 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
 
       {/* Sub-Tab 1: OVERVIEW */}
       {activeTab === "OVERVIEW" && (
-        <div className="space-y-6">
-          {/* KPI Stats Grid */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card>
-              <CardContent className="p-4">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                  Products with stock
+        <div className="space-y-5">
+          {/* Actionable Insight Cards */}
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            <button
+              type="button"
+              onClick={() => setStockStatusFilter("ALL")}
+              className="group text-left rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs transition-all hover:border-blue-300 hover:shadow-sm cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Items in stock
                 </span>
-                <div className="text-2xl font-bold font-mono text-slate-900 mt-1">
-                  {activeProducts}
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Products with positive available stock
-                </p>
-              </CardContent>
-            </Card>
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                  </svg>
+                </span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-slate-900 mt-2">
+                {activeProducts}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {totalAvailableUnits.toLocaleString()} units available
+                {totalReservedUnits > 0 ? ` · ${totalReservedUnits.toLocaleString()} reserved` : ""}
+              </p>
+            </button>
 
-            <Card>
-              <CardContent className="p-4">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                  Departments with activity
+            <button
+              type="button"
+              onClick={() => setStockStatusFilter(outOfStockCount > 0 ? "OUT" : lowStockCount > 0 ? "LOW" : "ALL")}
+              className={`group text-left rounded-xl border p-4 shadow-2xs transition-all hover:shadow-sm cursor-pointer ${
+                outOfStockCount > 0
+                  ? "border-rose-200 bg-rose-50/40 hover:border-rose-300"
+                  : lowStockCount > 0
+                    ? "border-amber-200 bg-amber-50/40 hover:border-amber-300"
+                    : "border-slate-200/90 bg-white hover:border-emerald-300"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Stock alerts
                 </span>
-                <div className="text-2xl font-bold font-mono text-slate-900 mt-1">
-                  {departments.size}
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Departments with approved issues
-                </p>
-              </CardContent>
-            </Card>
+                <span
+                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg ${
+                    outOfStockCount > 0
+                      ? "bg-rose-100 text-rose-600"
+                      : lowStockCount > 0
+                        ? "bg-amber-100 text-amber-600"
+                        : "bg-emerald-50 text-emerald-600"
+                  }`}
+                >
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+                  </svg>
+                </span>
+              </div>
+              <div className={`text-2xl font-bold font-mono mt-2 ${outOfStockCount > 0 ? "text-rose-700" : lowStockCount > 0 ? "text-amber-700" : "text-slate-900"}`}>
+                {stockAlertCount}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {stockAlertCount === 0
+                  ? allStockRows.length === 0
+                    ? "No stock posted yet"
+                    : "All items are healthy"
+                  : `${lowStockCount} low · ${outOfStockCount} out of stock`}
+              </p>
+            </button>
 
-            <Card>
-              <CardContent className="p-4">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                  Approved Production Runs
+            <button
+              type="button"
+              onClick={() => handleTabChange("MANUFACTURING")}
+              className={`group text-left rounded-xl border p-4 shadow-2xs transition-all hover:shadow-sm cursor-pointer ${
+                pendingRuns > 0
+                  ? "border-amber-200 bg-amber-50/30 hover:border-amber-300"
+                  : "border-slate-200/90 bg-white hover:border-blue-300"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Production runs
                 </span>
-                <div className="text-2xl font-bold font-mono text-slate-900 mt-1">
-                  {approvedRuns}
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {pendingRuns} awaiting approval
-                </p>
-              </CardContent>
-            </Card>
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63" />
+                  </svg>
+                </span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-slate-900 mt-2">
+                {approvedRuns}
+              </div>
+              <p className={`text-[11px] mt-1 ${pendingRuns > 0 ? "text-amber-700 font-medium" : "text-slate-500"}`}>
+                {pendingRuns > 0
+                  ? `${pendingRuns} awaiting approval →`
+                  : `${manufacturedProducts.length} manufactured item${manufacturedProducts.length === 1 ? "" : "s"}`}
+              </p>
+            </button>
 
-            <Card>
-              <CardContent className="p-4">
-                <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-                  Manufactured products
+            <button
+              type="button"
+              onClick={() => handleTabChange("DEPARTMENTS")}
+              className="group text-left rounded-xl border border-slate-200/90 bg-white p-4 shadow-2xs transition-all hover:border-blue-300 hover:shadow-sm cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  Department usage
                 </span>
-                <div className="text-2xl font-bold font-mono text-slate-900 mt-1">
-                  {manufacturedProducts.length}
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {producedProductNames.size} have production output recorded
-                </p>
-              </CardContent>
-            </Card>
+                <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
+                  </svg>
+                </span>
+              </div>
+              <div className="text-2xl font-bold font-mono text-slate-900 mt-2">
+                {departments.size}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                {departments.size > 0
+                  ? `${totalDeptIssuedQty.toLocaleString()} units issued →`
+                  : "No issues recorded yet →"}
+              </p>
+            </button>
           </div>
 
-          {/* Manufactured Products Table */}
+          {/* Project Inventory Balances (Searchable + Status Filters) */}
           <Card>
             <CardHeader
               action={
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                    {filteredStockRows.length} of {allStockRows.length} item{allStockRows.length === 1 ? "" : "s"}
+                  </span>
+                  <Link href={editStockHref}>
+                    <Button variant="secondary" size="sm">
+                      Adjust stock →
+                    </Button>
+                  </Link>
+                </div>
+              }
+            >
+              <CardTitle>Project inventory balances</CardTitle>
+              <CardDescription>
+                Current stock available at this project, with low-stock indicators.
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="space-y-3 pt-0">
+              {allStockRows.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 pt-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { key: "ALL", label: "All", count: allStockRows.length },
+                        { key: "HEALTHY", label: "In stock", count: healthyStockCount },
+                        { key: "LOW", label: "Low stock", count: lowStockCount },
+                        { key: "OUT", label: "Out of stock", count: outOfStockCount },
+                        ...(reservedProductsCount > 0
+                          ? [{ key: "RESERVED" as const, label: "Reserved", count: reservedProductsCount }]
+                          : []),
+                      ] as const
+                    ).map((pill) => (
+                      <button
+                        key={pill.key}
+                        type="button"
+                        onClick={() => setStockStatusFilter(pill.key)}
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                          stockStatusFilter === pill.key
+                            ? "border-blue-600 bg-blue-600 text-white"
+                            : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span>{pill.label}</span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                            stockStatusFilter === pill.key
+                              ? "bg-blue-500 text-white"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {pill.count}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full sm:w-56 shrink-0">
+                    <input
+                      type="text"
+                      value={stockSearchTerm}
+                      onChange={(e) => setStockSearchTerm(e.target.value)}
+                      placeholder="Search stock items..."
+                      className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-7 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none"
+                    />
+                    <svg className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    {stockSearchTerm && (
+                      <button
+                        type="button"
+                        onClick={() => setStockSearchTerm("")}
+                        className="absolute right-2 top-1.5 text-xs text-slate-400 hover:text-slate-600"
+                        aria-label="Clear stock search"
+                      >
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {allStockRows.length === 0 ? (
+                <div className="px-6 py-10 text-center space-y-2.5">
+                  <p className="text-sm font-semibold text-slate-800">No stock posted yet</p>
+                  <p className="text-xs text-slate-500">
+                    Add opening stock directly or dispatch items from a warehouse.
+                  </p>
+                  <div className="pt-1">
+                    <Link href={editStockHref}>
+                      <Button variant="primary" size="sm">
+                        Add Initial Stock
+                      </Button>
+                    </Link>
+                  </div>
+                </div>
+              ) : filteredStockRows.length === 0 ? (
+                <div className="px-6 py-8 text-center space-y-2">
+                  <p className="text-xs text-slate-500">No items match this filter.</p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setStockStatusFilter("ALL");
+                      setStockSearchTerm("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </div>
+              ) : (
+                <div className="overflow-x-auto border-t border-slate-100">
+                  <Table className="border-0 rounded-none shadow-none">
+                    <TableHeader sticky>
+                      <tr>
+                        <TableHead>Product</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead align="right">Min level</TableHead>
+                        <TableHead align="right">Reserved</TableHead>
+                        <TableHead align="right">Available</TableHead>
+                      </tr>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredStockRows.map((row) => {
+                        const unit = getText(row, "baseUnit", "");
+                        return (
+                          <TableRow key={getText(row, "productId")}>
+                            <TableCell>
+                              <span className="font-semibold text-slate-900">
+                                {getText(row, "productName")}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <Badge
+                                variant={
+                                  row.isOut
+                                    ? "danger"
+                                    : row.isLow
+                                      ? "warning"
+                                      : "success"
+                                }
+                                size="sm"
+                              >
+                                {row.isOut
+                                  ? "Out of stock"
+                                  : row.isLow
+                                    ? "Low stock"
+                                    : "In stock"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell align="right" numeric className="text-slate-500">
+                              {row.minThreshold > 0
+                                ? `${row.minThreshold.toLocaleString()} ${unit}`
+                                : "—"}
+                            </TableCell>
+                            <TableCell
+                              align="right"
+                              numeric
+                              className={row.reserved > 0 ? "font-semibold text-amber-700" : "text-slate-400"}
+                            >
+                              {row.reserved.toLocaleString()} {unit}
+                            </TableCell>
+                            <TableCell
+                              align="right"
+                              numeric
+                              className={`font-bold ${
+                                row.isOut
+                                  ? "text-rose-700"
+                                  : row.isLow
+                                    ? "text-amber-700"
+                                    : "text-emerald-700"
+                              }`}
+                            >
+                              {row.available.toLocaleString()} {unit}
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Manufactured Products Card */}
+          <Card>
+            <CardHeader
+              action={
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => setShowCloneCatalogModal(true)}
-                    className="text-xs"
                   >
-                    Transfer from Company Catalog
+                    Transfer from Catalog
                   </Button>
                   <Button
                     variant="primary"
@@ -683,26 +1010,55 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
                     onClick={() => setShowBulkCatalogModal(true)}
                     className="bg-emerald-600 hover:bg-emerald-700 text-white"
                   >
-                    Bulk Add Project Products
+                    + Add Products
                   </Button>
-                  <span className="text-xs text-slate-500">
-                    {manufacturedProducts.length} products
-                  </span>
                 </div>
               }
             >
-              <CardTitle>Manufactured products</CardTitle>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle>Manufactured products</CardTitle>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                  {manufacturedProducts.length}
+                </span>
+              </div>
               <CardDescription>
-                Products created by this project, with current available stock where present.
+                Finished items produced by this project and their current stock.
               </CardDescription>
             </CardHeader>
             <CardContent className="p-0">
               {manufacturedProducts.length === 0 ? (
-                <p className="p-6 text-center text-sm text-slate-500">
-                  This project has not created any manufactured products yet.
-                </p>
+                <div className="px-6 py-9 text-center space-y-2.5 border-t border-slate-100">
+                  <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                    <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
+                    </svg>
+                  </div>
+                  <p className="text-sm font-semibold text-slate-800">
+                    No manufactured products yet
+                  </p>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Copy items from the company catalog or add project-specific products to start tracking production runs.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowCloneCatalogModal(true)}
+                    >
+                      Transfer from Catalog
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => setShowBulkCatalogModal(true)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                    >
+                      + Add Products
+                    </Button>
+                  </div>
+                </div>
               ) : (
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto border-t border-slate-100">
                   <Table className="border-0 rounded-none shadow-none">
                     <TableHeader>
                       <tr>
@@ -715,13 +1071,14 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
                     </TableHeader>
                     <TableBody>
                       {manufacturedProducts.map((product: CatalogProduct) => {
-                        const balance = stockByProduct.get(product.id);
+                        const balance = stockByProduct.get(product.id) ?? stockByProduct.get(product.name);
+                        const avail = getNumber(balance ?? {}, "availableQuantity");
                         return (
                           <TableRow key={product.id}>
                             <TableCell className="font-semibold text-slate-900">
                               {product.name}
                             </TableCell>
-                            <TableCell>
+                            <TableCell className="text-slate-600">
                               {product.category?.name ??
                                 product.categoryName ??
                                 "—"}
@@ -738,86 +1095,25 @@ export function ProjectOperationsOverview({ projectId: propProjectId }: { projec
                                 {(product.status ?? "DRAFT").replaceAll("_", " ")}
                               </Badge>
                             </TableCell>
-                            <TableCell align="right" numeric>
-                              {getNumber(
-                                balance ?? {},
-                                "availableQuantity",
-                              ).toLocaleString()}{" "}
-                              <span className="text-xs text-slate-500">
+                            <TableCell align="right" numeric className={avail > 0 ? "font-semibold text-emerald-700" : "text-slate-400"}>
+                              {avail.toLocaleString()}{" "}
+                              <span className="text-xs font-normal text-slate-500">
                                 {product.baseUnit}
                               </span>
                             </TableCell>
                             <TableCell align="right">
-                              {producedProductNames.has(product.name)
-                                ? "Produced"
-                                : "No runs yet"}
+                              <Badge
+                                variant={producedProductNames.has(product.name) ? "primary" : "neutral"}
+                                size="sm"
+                              >
+                                {producedProductNames.has(product.name)
+                                  ? "Produced"
+                                  : "No runs yet"}
+                              </Badge>
                             </TableCell>
                           </TableRow>
                         );
                       })}
-                    </TableBody>
-                  </Table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* Project Stock Balances */}
-          <Card>
-            <CardHeader
-              action={
-                <span className="text-xs font-mono text-slate-500 font-semibold">
-                  {stockByProduct.size} Items
-                </span>
-              }
-            >
-              <CardTitle>Project Inventory Balances</CardTitle>
-              <CardDescription>
-                Authoritative posted balances currently located at this project's facility.
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="p-0">
-              {stockByProduct.size === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-400">
-                  No inventory stock has been posted to this project yet.
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <Table className="border-0 rounded-none shadow-none">
-                    <TableHeader sticky>
-                      <tr>
-                        <TableHead>Product</TableHead>
-                        <TableHead align="right">Available</TableHead>
-                        <TableHead align="right">Reserved</TableHead>
-                      </tr>
-                    </TableHeader>
-                    <TableBody>
-                      {Array.from(stockByProduct.values()).map((row) => (
-                        <TableRow key={getText(row, "productId")}>
-                          <TableCell>
-                            <span className="font-semibold text-slate-900">
-                              {getText(row, "productName")}
-                            </span>
-                          </TableCell>
-                          <TableCell
-                            align="right"
-                            numeric
-                            className="text-emerald-700 font-bold"
-                          >
-                            {getNumber(row, "availableQuantity").toLocaleString()}{" "}
-                            {getText(row, "baseUnit", "")}
-                          </TableCell>
-                          <TableCell
-                            align="right"
-                            numeric
-                            className="text-amber-700"
-                          >
-                            {getNumber(row, "reservedQuantity").toLocaleString()}{" "}
-                            {getText(row, "baseUnit", "")}
-                          </TableCell>
-                        </TableRow>
-                      ))}
                     </TableBody>
                   </Table>
                 </div>
