@@ -2,10 +2,10 @@ import { IsString, IsNotEmpty, IsOptional } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateStaffMemberDto {
-  @ApiProperty({ description: 'Unique staff identification number / badge ID within the project store', example: 'EMP-101' })
+  @ApiPropertyOptional({ description: 'Unique staff identification number / badge ID within the project store (auto-generated if omitted)', example: 'EMP-101' })
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  staffNumber!: string;
+  staffNumber?: string;
 
   @ApiProperty({ description: 'Full name of the staff member', example: 'Sarah Jenkins' })
   @IsString()

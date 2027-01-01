@@ -12,6 +12,7 @@ import { CreateStaffMemberDto } from './dto/create-staff.dto';
 import { UpdateStaffMemberDto } from './dto/update-staff.dto';
 import { CreateWorkLogDto } from './dto/create-work-log.dto';
 import { Decimal } from '@prisma/client/runtime/library';
+import { suggestNextStaffNumber } from '../../lib/format/staff-code';
 
 @Injectable()
 export class StaffService {
@@ -117,26 +118,36 @@ export class StaffService {
   async createStaffMember(dto: CreateStaffMemberDto, user: AuthenticatedUser) {
     const projectId = (await this.resolveProjectId(user, dto.projectId, true))!;
 
+    let staffNumber = dto.staffNumber?.trim() || '';
+    if (!staffNumber) {
+      const existingMembers = await this.prisma.projectStaffMember.findMany({
+        where: { projectId },
+        select: { staffNumber: true },
+        orderBy: { createdAt: 'asc' },
+      });
+      staffNumber = suggestNextStaffNumber(existingMembers.map((m) => m.staffNumber));
+    }
+
     // Check duplicate staffNumber within the same project
     const existing = await this.prisma.projectStaffMember.findUnique({
       where: {
         projectId_staffNumber: {
           projectId,
-          staffNumber: dto.staffNumber.trim(),
+          staffNumber,
         },
       },
     });
 
     if (existing) {
       throw new ConflictException(
-        `Staff number "${dto.staffNumber.trim()}" is already assigned to another staff member in this project facility`,
+        `Staff number "${staffNumber}" is already assigned to another staff member in this project facility`,
       );
     }
 
     return this.prisma.projectStaffMember.create({
       data: {
         projectId,
-        staffNumber: dto.staffNumber.trim(),
+        staffNumber,
         fullName: dto.fullName.trim(),
         roleTitle: dto.roleTitle?.trim() || null,
         contact: dto.contact?.trim() || null,

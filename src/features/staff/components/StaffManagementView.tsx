@@ -27,6 +27,7 @@ import { EmptyState } from '@/components/feedback/EmptyState';
 import { enqueueOfflineAction, isNavigatorOnline, isOfflineNetworkError } from '@/lib/offline/sync-engine';
 import { getOfflineSnapshot, saveOfflineSnapshot } from '@/lib/offline/offline-db';
 import { StepCompleteBanner } from '@/components/feedback/StepCompleteBanner';
+import { suggestNextStaffNumber } from '@/lib/format/staff-code';
 
 type ActiveTab = 'STAFF' | 'LOGS';
 
@@ -83,6 +84,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
 
   // Form states for Staff Member
   const [staffNumber, setStaffNumber] = useState('');
+  const [isStaffNumberAuto, setIsStaffNumberAuto] = useState(true);
   const [fullName, setFullName] = useState('');
   const [roleTitle, setRoleTitle] = useState('');
   const [contact, setContact] = useState('');
@@ -288,14 +290,37 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
     },
   });
 
+  const getSuggestedStaffNumber = (targetProjectId?: string) => {
+    const scoped = targetProjectId
+      ? staffList.filter((m) => m.projectId === targetProjectId)
+      : staffList;
+    return suggestNextStaffNumber(scoped.map((m) => m.staffNumber));
+  };
+
   const resetStaffForm = () => {
     setStaffNumber('');
+    setIsStaffNumberAuto(true);
     setFullName('');
     setRoleTitle('');
     setContact('');
     setEditStatus('ACTIVE');
     setModalProjectId(propProjectId || '');
     setFormError(null);
+  };
+
+  const openAddStaffModal = () => {
+    resetStaffForm();
+    const initialProjectId =
+      propProjectId ||
+      (isSuperAdmin
+        ? selectedProjectId !== 'ALL'
+          ? selectedProjectId
+          : ''
+        : user?.projectId || '');
+    setModalProjectId(initialProjectId);
+    setStaffNumber(getSuggestedStaffNumber(initialProjectId || undefined));
+    setIsStaffNumberAuto(true);
+    setIsAddStaffOpen(true);
   };
 
   const resetLogForm = () => {
@@ -310,6 +335,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
   const openEditModal = (staff: ProjectStaffMember) => {
     setEditingStaff(staff);
     setStaffNumber(staff.staffNumber);
+    setIsStaffNumberAuto(false);
     setFullName(staff.fullName);
     setRoleTitle(staff.roleTitle || '');
     setContact(staff.contact || '');
@@ -483,10 +509,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
             <div className="flex items-center gap-2">
               <Button
                 variant="primary"
-                onClick={() => {
-                  resetStaffForm();
-                  setIsAddStaffOpen(true);
-                }}
+                onClick={openAddStaffModal}
               >
                 <span className="flex items-center gap-1.5">
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -506,10 +529,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
           </div>
           <Button
             variant="primary"
-            onClick={() => {
-              resetStaffForm();
-              setIsAddStaffOpen(true);
-            }}
+            onClick={openAddStaffModal}
           >
             <span className="flex items-center gap-1.5">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -666,10 +686,7 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
               action={
                 <Button
                   variant="primary"
-                  onClick={() => {
-                    resetStaffForm();
-                    setIsAddStaffOpen(true);
-                  }}
+                  onClick={openAddStaffModal}
                 >
                   + Add First Staff Member
                 </Button>
@@ -1034,7 +1051,13 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
               </label>
               <Select
                 value={modalProjectId}
-                onChange={(e) => setModalProjectId(e.target.value)}
+                onChange={(e) => {
+                  const nextProjectId = e.target.value;
+                  setModalProjectId(nextProjectId);
+                  if (isStaffNumberAuto) {
+                    setStaffNumber(getSuggestedStaffNumber(nextProjectId || undefined));
+                  }
+                }}
                 required
                 placeholder="-- Select Project Organization --"
               >
@@ -1053,17 +1076,44 @@ export function StaffManagementView({ projectId: propProjectId, hideHeader = fal
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Staff Number / Badge ID <span className="text-rose-500">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Staff Number / Badge ID <span className="text-rose-500">*</span>
+                </label>
+                {!editingStaff && (
+                  isStaffNumberAuto ? (
+                    <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                      Auto-filled
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStaffNumber(getSuggestedStaffNumber(modalProjectId || effectiveProjectId || undefined));
+                        setIsStaffNumberAuto(true);
+                      }}
+                      className="text-[10px] font-semibold text-blue-600 hover:underline cursor-pointer"
+                    >
+                      Use next ID
+                    </button>
+                  )
+                )}
+              </div>
               <Input
                 type="text"
                 placeholder="e.g. EMP-101"
                 value={staffNumber}
-                onChange={(e) => setStaffNumber(e.target.value)}
+                onChange={(e) => {
+                  setStaffNumber(e.target.value);
+                  setIsStaffNumberAuto(false);
+                }}
                 required
               />
-              <span className="text-[10px] text-slate-400 mt-1 block">Unique within your project organization</span>
+              <span className="text-[10px] text-slate-400 mt-1 block">
+                {editingStaff
+                  ? 'Unique within your project organization'
+                  : 'Follows your project sequence automatically (you can edit it)'}
+              </span>
             </div>
 
             <div>
