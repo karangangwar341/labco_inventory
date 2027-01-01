@@ -33,6 +33,7 @@ export interface ProcessConsumableRuleInputDto {
   calcMode: ProcessConsumableCalcMode;
   matchItemType?: string | null;
   quantityPerUnit: number | string;
+  perQuantity?: number | string;
   label?: string | null;
   sortOrder?: number;
 }

@@ -341,4 +341,66 @@ describe('ProcessesService', () => {
     expect(posted.status).toBe(ProcessLogStatus.POSTED);
     expect(ledgerService.postTransaction).not.toHaveBeenCalled();
   });
+
+  it('persists perQuantity in replaceRules and rejects non-positive perQuantity', async () => {
+    const { service, prisma, tx } = makeMocks();
+    const def = { id: 'def-1', projectId: 'proj-1', rules: [] };
+    prisma.processDefinition.findUnique.mockResolvedValue(def);
+    tx.processDefinition.findUnique.mockResolvedValue(def);
+    tx.product.findUnique.mockResolvedValue({
+      id: 'prod-raw',
+      name: 'Gauze Swab',
+      scope: CatalogScope.COMPANY,
+      projectId: null,
+      status: ProductStatus.APPROVED,
+      units: [{ id: 'unit-pc', status: 'ACTIVE', conversionToBase: new Prisma.Decimal(1) }],
+    });
+
+    await service.replaceRules(
+      'def-1',
+      {
+        rules: [
+          {
+            productId: 'prod-raw',
+            unitId: 'unit-pc',
+            calcMode: ProcessConsumableCalcMode.PER_ITEM_MATCH,
+            matchItemType: 'Item B',
+            quantityPerUnit: 4,
+            perQuantity: 10,
+            label: '4 per 10 Item B',
+          },
+        ],
+      },
+      projectAdmin,
+    );
+
+    expect(tx.processConsumableRule.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          matchItemType: 'Item B',
+          quantityPerUnit: new Prisma.Decimal(4),
+          perQuantity: new Prisma.Decimal(10),
+        }),
+      }),
+    );
+
+    await expect(
+      service.replaceRules(
+        'def-1',
+        {
+          rules: [
+            {
+              productId: 'prod-raw',
+              unitId: 'unit-pc',
+              calcMode: ProcessConsumableCalcMode.PER_ITEM_MATCH,
+              matchItemType: 'Item B',
+              quantityPerUnit: 4,
+              perQuantity: 0,
+            },
+          ],
+        },
+        projectAdmin,
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

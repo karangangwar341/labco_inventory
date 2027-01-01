@@ -48,6 +48,7 @@ export const processesService = {
       calcMode: ProcessConsumableCalcMode;
       matchItemType?: string | null;
       quantityPerUnit: string | number;
+      perQuantity?: string | number;
       label?: string | null;
       sortOrder?: number;
     }>,

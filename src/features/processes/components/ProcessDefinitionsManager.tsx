@@ -28,9 +28,13 @@ interface RuleDraft {
   unitId: string;
   calcMode: ProcessConsumableCalcMode;
   matchItemType: string;
+  customMatchMode: boolean;
   quantityPerUnit: string;
+  perQuantity: string;
   label: string;
 }
+
+const CUSTOM_ITEM_OPTION = '__CUSTOM_ITEM_TYPE__';
 
 const FIELD_TOGGLES: Array<{ key: keyof Omit<ProcessFieldConfig, 'itemTypePresets'>; label: string }> = [
   { key: 'cycleNo', label: 'Cycle / Load / Serial No.' },
@@ -51,9 +55,9 @@ const FIELD_TOGGLES: Array<{ key: keyof Omit<ProcessFieldConfig, 'itemTypePreset
 ];
 
 const CALC_MODE_OPTIONS = [
-  { value: 'PER_CYCLE', label: 'Per Cycle / Load' },
+  { value: 'PER_ITEM_MATCH', label: 'Per Specific Item Type' },
   { value: 'PER_ITEM_TOTAL', label: 'Per Total Items in Load' },
-  { value: 'PER_ITEM_MATCH', label: 'Per Matched Item Type' },
+  { value: 'PER_CYCLE', label: 'Per Cycle / Load' },
   { value: 'MANUAL', label: 'Manual Entry (e.g. Cartridge)' },
 ];
 
@@ -99,17 +103,25 @@ export function ProcessDefinitionsManager({
     setEditName(selected.name);
     setEditTracksInventory(selected.tracksInventory);
     setEditFields(selected.fieldConfigJson);
-    setEditPresets((selected.fieldConfigJson.itemTypePresets || []).join(', '));
+    const presetList = selected.fieldConfigJson.itemTypePresets || [];
+    const presetNormSet = new Set(presetList.map((p) => p.trim().toLowerCase()));
+    setEditPresets(presetList.join(', '));
     setRuleDrafts(
-      selected.rules.map((r) => ({
-        key: rKey(),
-        productId: r.productId,
-        unitId: r.unitId,
-        calcMode: r.calcMode,
-        matchItemType: r.matchItemType ?? '',
-        quantityPerUnit: String(r.quantityPerUnit),
-        label: r.label ?? '',
-      })),
+      selected.rules.map((r) => {
+        const rawMatch = (r.matchItemType ?? '').trim();
+        const isCustom = Boolean(rawMatch) && !presetNormSet.has(rawMatch.toLowerCase());
+        return {
+          key: rKey(),
+          productId: r.productId,
+          unitId: r.unitId,
+          calcMode: r.calcMode,
+          matchItemType: rawMatch,
+          customMatchMode: isCustom,
+          quantityPerUnit: String(r.quantityPerUnit),
+          perQuantity: String(r.perQuantity ?? '1'),
+          label: r.label ?? '',
+        };
+      }),
     );
   }, [selected]);
 
@@ -172,6 +184,17 @@ export function ProcessDefinitionsManager({
       });
 
       const validRules = ruleDrafts.filter((r) => r.productId && r.unitId);
+      for (let i = 0; i < validRules.length; i += 1) {
+        const r = validRules[i];
+        if (r.calcMode === 'PER_ITEM_MATCH' && !r.matchItemType.trim()) {
+          throw new Error(`Rule #${i + 1}: Please select or enter an Item Type to match.`);
+        }
+        const usesPerQty = r.calcMode === 'PER_ITEM_MATCH' || r.calcMode === 'PER_ITEM_TOTAL';
+        if (usesPerQty && !(Number(r.perQuantity) > 0)) {
+          throw new Error(`Rule #${i + 1}: "For every" item count must be greater than zero.`);
+        }
+      }
+
       await processesService.replaceRules(
         selected.id,
         validRules.map((r, idx) => ({
@@ -180,6 +203,12 @@ export function ProcessDefinitionsManager({
           calcMode: r.calcMode,
           matchItemType: r.calcMode === 'PER_ITEM_MATCH' ? r.matchItemType.trim() : null,
           quantityPerUnit: r.quantityPerUnit === '' ? '0' : r.quantityPerUnit,
+          perQuantity:
+            r.calcMode === 'PER_ITEM_MATCH' || r.calcMode === 'PER_ITEM_TOTAL'
+              ? r.perQuantity === ''
+                ? '1'
+                : r.perQuantity
+              : '1',
           label: r.label.trim() || null,
           sortOrder: idx,
         })),
@@ -198,6 +227,15 @@ export function ProcessDefinitionsManager({
 
   const existingCodes = useMemo(() => new Set(definitions.map((d) => d.code.toUpperCase())), [definitions]);
 
+  const presetOptions = useMemo(
+    () =>
+      editPresets
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    [editPresets],
+  );
+
   const addRuleRow = () => {
     const first = products[0];
     const firstUnit = first?.units?.find((u) => u.status !== 'SUPERSEDED');
@@ -208,8 +246,10 @@ export function ProcessDefinitionsManager({
         productId: first?.id ?? '',
         unitId: firstUnit?.id ?? '',
         calcMode: 'PER_ITEM_MATCH',
-        matchItemType: editPresets.split(',')[0]?.trim() || 'Drum',
+        matchItemType: presetOptions[0] || '',
+        customMatchMode: presetOptions.length === 0,
         quantityPerUnit: '1',
+        perQuantity: '1',
         label: '',
       },
     ]);
@@ -378,12 +418,12 @@ export function ProcessDefinitionsManager({
             </div>
 
             {/* Consumable Formula Rules */}
-            <div className="space-y-2.5 pt-2 border-t border-slate-100">
-              <div className="flex items-center justify-between">
+            <div className="space-y-3 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h5 className="text-xs font-semibold text-slate-900">Consumable Auto-Deduction Rules</h5>
                   <p className="text-[11px] text-slate-500">
-                    Define how many wrapping sheets, indicators, BI/PCD tests, or manual items are consumed per cycle or per item.
+                    Configure how much raw material is consumed (for example: 4 Pieces for every 10 Lap Instruments, or 1 per cycle).
                   </p>
                 </div>
                 <Button variant="secondary" size="sm" onClick={addRuleRow}>
@@ -396,133 +436,251 @@ export function ProcessDefinitionsManager({
                   No consumable rules yet. Leave empty for a log-only register (e.g. Exchange Book).
                 </div>
               ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 text-[10px] font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200">
-                        <th className="px-2.5 py-2 min-w-[200px]">Consumable Product</th>
-                        <th className="px-2.5 py-2 w-[110px]">Unit</th>
-                        <th className="px-2.5 py-2 w-[195px]">Rule Mode</th>
-                        <th className="px-2.5 py-2 w-[150px]">Match Item Type</th>
-                        <th className="px-2.5 py-2 w-[90px]">Qty / Mult</th>
-                        <th className="px-2.5 py-2 w-[140px]">Label</th>
-                        <th className="px-2 py-2 w-8"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
-                      {ruleDrafts.map((rule) => {
-                        const prod = products.find((p) => p.id === rule.productId);
-                        const unitOptions = (prod?.units ?? [])
-                          .filter((u) => u.status !== 'SUPERSEDED')
-                          .map((u) => ({ value: u.id, label: u.unitName }));
+                <div className="space-y-2.5">
+                  {ruleDrafts.map((rule, idx) => {
+                    const prod = products.find((p) => p.id === rule.productId);
+                    const activeUnits = (prod?.units ?? []).filter((u) => u.status !== 'SUPERSEDED');
+                    const unitOptions = activeUnits.map((u) => ({ value: u.id, label: u.unitName }));
+                    const selectedUnitName =
+                      activeUnits.find((u) => u.id === rule.unitId)?.unitName || 'unit';
 
-                        return (
-                          <tr key={rule.key}>
-                            <td className="p-1.5">
-                              <Select
-                                value={rule.productId}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  const nextProd = products.find((p) => p.id === val);
-                                  const nextUnit = nextProd?.units?.find((u) => u.status !== 'SUPERSEDED');
-                                  setRuleDrafts((prev) =>
-                                    prev.map((r) =>
-                                      r.key === rule.key ? { ...r, productId: val, unitId: nextUnit?.id ?? '' } : r,
-                                    ),
-                                  );
-                                }}
-                                options={productOptions}
-                                size="xs"
-                              />
-                            </td>
-                            <td className="p-1.5">
-                              <Select
-                                value={rule.unitId}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setRuleDrafts((prev) =>
-                                    prev.map((r) => (r.key === rule.key ? { ...r, unitId: val } : r)),
-                                  );
-                                }}
-                                options={unitOptions}
-                                size="xs"
-                              />
-                            </td>
-                            <td className="p-1.5">
-                              <Select
-                                value={rule.calcMode}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setRuleDrafts((prev) =>
-                                    prev.map((r) =>
-                                      r.key === rule.key ? { ...r, calcMode: val as ProcessConsumableCalcMode } : r,
-                                    ),
-                                  );
-                                }}
-                                options={CALC_MODE_OPTIONS}
-                                size="xs"
-                              />
-                            </td>
-                            <td className="p-1.5">
-                              <input
-                                type="text"
-                                disabled={rule.calcMode !== 'PER_ITEM_MATCH'}
-                                value={rule.matchItemType}
-                                onChange={(e) =>
-                                  setRuleDrafts((prev) =>
-                                    prev.map((r) =>
-                                      r.key === rule.key ? { ...r, matchItemType: e.target.value } : r,
-                                    ),
-                                  )
-                                }
-                                placeholder={rule.calcMode === 'PER_ITEM_MATCH' ? 'e.g. Drum' : '—'}
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 bg-white text-xs text-slate-900 disabled:bg-slate-50 disabled:text-slate-400"
-                              />
-                            </td>
-                            <td className="p-1.5">
+                    const itemTypeSelectOptions = [
+                      ...presetOptions.map((p) => ({ value: p, label: p })),
+                      { value: CUSTOM_ITEM_OPTION, label: '+ Custom item type…' },
+                    ];
+
+                    const usesRatio =
+                      rule.calcMode === 'PER_ITEM_MATCH' || rule.calcMode === 'PER_ITEM_TOTAL';
+                    const qtyNum = Number(rule.quantityPerUnit) || 0;
+                    const perNum = Number(rule.perQuantity) || 1;
+                    const perItemRatio = perNum > 0 ? Number((qtyNum / perNum).toFixed(4)) : 0;
+
+                    let formulaPreview = '';
+                    if (rule.calcMode === 'PER_CYCLE') {
+                      formulaPreview = `${qtyNum} ${selectedUnitName} deducted per cycle / load`;
+                    } else if (rule.calcMode === 'MANUAL') {
+                      formulaPreview = `Default ${qtyNum} ${selectedUnitName} (entered manually on log)`;
+                    } else if (rule.calcMode === 'PER_ITEM_TOTAL') {
+                      formulaPreview = `${qtyNum} ${selectedUnitName} for every ${perNum} item(s) in load (${perItemRatio} ${selectedUnitName}/item)`;
+                    } else {
+                      const targetLabel = rule.matchItemType.trim() || 'selected item';
+                      formulaPreview = `${qtyNum} ${selectedUnitName} for every ${perNum} ${targetLabel} (${perItemRatio} ${selectedUnitName}/item)`;
+                    }
+
+                    return (
+                      <div
+                        key={rule.key}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-semibold text-slate-700">
+                              Rule #{idx + 1}
+                            </span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-[11px] font-medium text-blue-700">
+                              {formulaPreview}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setRuleDrafts((prev) => prev.filter((r) => r.key !== rule.key))}
+                            className="text-xs text-slate-400 hover:text-rose-600 px-1.5 py-0.5 rounded hover:bg-rose-50 transition-colors"
+                            aria-label="Delete rule"
+                          >
+                            Remove
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                              Consumable Raw Material
+                            </label>
+                            <Select
+                              value={rule.productId}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                const nextProd = products.find((p) => p.id === val);
+                                const nextUnit = nextProd?.units?.find((u) => u.status !== 'SUPERSEDED');
+                                setRuleDrafts((prev) =>
+                                  prev.map((r) =>
+                                    r.key === rule.key ? { ...r, productId: val, unitId: nextUnit?.id ?? '' } : r,
+                                  ),
+                                );
+                              }}
+                              options={productOptions}
+                              size="xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                              Unit
+                            </label>
+                            <Select
+                              value={rule.unitId}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setRuleDrafts((prev) =>
+                                  prev.map((r) => (r.key === rule.key ? { ...r, unitId: val } : r)),
+                                );
+                              }}
+                              options={unitOptions}
+                              size="xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                              Rule Mode
+                            </label>
+                            <Select
+                              value={rule.calcMode}
+                              onChange={(e) => {
+                                const val = e.target.value as ProcessConsumableCalcMode;
+                                setRuleDrafts((prev) =>
+                                  prev.map((r) =>
+                                    r.key === rule.key
+                                      ? {
+                                          ...r,
+                                          calcMode: val,
+                                          matchItemType:
+                                            val === 'PER_ITEM_MATCH' && !r.matchItemType
+                                              ? presetOptions[0] || ''
+                                              : r.matchItemType,
+                                        }
+                                      : r,
+                                  ),
+                                );
+                              }}
+                              options={CALC_MODE_OPTIONS}
+                              size="xs"
+                            />
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
+                              Display Label (optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={rule.label}
+                              onChange={(e) =>
+                                setRuleDrafts((prev) =>
+                                  prev.map((r) => (r.key === rule.key ? { ...r, label: e.target.value } : r)),
+                                )
+                              }
+                              placeholder="e.g. Gauze Wrapping"
+                              className="w-full h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Plain-English Formula Builder */}
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70 bg-white rounded-lg p-2.5">
+                          <span className="text-xs font-medium text-slate-600">
+                            {rule.calcMode === 'MANUAL' ? 'Default qty:' : 'Use'}
+                          </span>
+                          <input
+                            type="number"
+                            step="any"
+                            min="0"
+                            aria-label="Consumable quantity"
+                            value={rule.quantityPerUnit}
+                            onChange={(e) =>
+                              setRuleDrafts((prev) =>
+                                prev.map((r) =>
+                                  r.key === rule.key ? { ...r, quantityPerUnit: e.target.value } : r,
+                                ),
+                              )
+                            }
+                            className="w-20 h-8 px-2 rounded-md border border-slate-200 bg-white text-xs font-mono text-right text-slate-900"
+                          />
+                          <span className="text-xs font-semibold text-slate-700">{selectedUnitName}</span>
+
+                          {rule.calcMode === 'PER_CYCLE' && (
+                            <span className="text-xs text-slate-600">per cycle / load</span>
+                          )}
+
+                          {rule.calcMode === 'MANUAL' && (
+                            <span className="text-xs text-slate-500">(entered manually when logging)</span>
+                          )}
+
+                          {usesRatio && (
+                            <>
+                              <span className="text-xs font-medium text-slate-600">for every</span>
                               <input
                                 type="number"
                                 step="any"
-                                min="0"
-                                value={rule.quantityPerUnit}
+                                min="0.0001"
+                                aria-label="Per item quantity"
+                                value={rule.perQuantity}
                                 onChange={(e) =>
                                   setRuleDrafts((prev) =>
                                     prev.map((r) =>
-                                      r.key === rule.key ? { ...r, quantityPerUnit: e.target.value } : r,
+                                      r.key === rule.key ? { ...r, perQuantity: e.target.value } : r,
                                     ),
                                   )
                                 }
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 bg-white text-xs font-mono text-right text-slate-900"
+                                className="w-20 h-8 px-2 rounded-md border border-slate-200 bg-white text-xs font-mono text-right text-slate-900"
                               />
-                            </td>
-                            <td className="p-1.5">
-                              <input
-                                type="text"
-                                value={rule.label}
-                                onChange={(e) =>
-                                  setRuleDrafts((prev) =>
-                                    prev.map((r) => (r.key === rule.key ? { ...r, label: e.target.value } : r)),
-                                  )
-                                }
-                                placeholder="Display label"
-                                className="w-full h-8 px-2 rounded-md border border-slate-200 bg-white text-xs text-slate-900"
-                              />
-                            </td>
-                            <td className="p-1.5 text-center">
-                              <button
-                                type="button"
-                                onClick={() => setRuleDrafts((prev) => prev.filter((r) => r.key !== rule.key))}
-                                className="text-slate-400 hover:text-rose-600 p-1"
-                                aria-label="Delete rule"
-                              >
-                                ×
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                              {rule.calcMode === 'PER_ITEM_TOTAL' ? (
+                                <span className="text-xs font-medium text-slate-700">total item(s) in load</span>
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2 min-w-[200px]">
+                                  <span className="text-xs text-slate-600">of</span>
+                                  <div className="w-52">
+                                    <Select
+                                      value={
+                                        rule.customMatchMode
+                                          ? CUSTOM_ITEM_OPTION
+                                          : presetOptions.includes(rule.matchItemType)
+                                            ? rule.matchItemType
+                                            : rule.matchItemType
+                                              ? CUSTOM_ITEM_OPTION
+                                              : ''
+                                      }
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setRuleDrafts((prev) =>
+                                          prev.map((r) => {
+                                            if (r.key !== rule.key) return r;
+                                            if (val === CUSTOM_ITEM_OPTION) {
+                                              return { ...r, customMatchMode: true };
+                                            }
+                                            return { ...r, customMatchMode: false, matchItemType: val };
+                                          }),
+                                        );
+                                      }}
+                                      options={itemTypeSelectOptions}
+                                      placeholder="Select item type…"
+                                      size="xs"
+                                    />
+                                  </div>
+                                  {(rule.customMatchMode ||
+                                    (rule.matchItemType && !presetOptions.includes(rule.matchItemType))) && (
+                                    <input
+                                      type="text"
+                                      value={rule.matchItemType}
+                                      onChange={(e) =>
+                                        setRuleDrafts((prev) =>
+                                          prev.map((r) =>
+                                            r.key === rule.key ? { ...r, matchItemType: e.target.value } : r,
+                                          ),
+                                        )
+                                      }
+                                      placeholder="Enter item type name"
+                                      className="w-44 h-8 px-2.5 rounded-md border border-slate-200 bg-white text-xs text-slate-900"
+                                    />
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -74,11 +74,13 @@ function normType(v: string | null | undefined): string {
 
 function calcRulePlanned(rule: ProcessConsumableRule, items: ItemRowState[]): number {
   const mult = Number(rule.quantityPerUnit) || 0;
+  const rawPer = Number(rule.perQuantity ?? 1);
+  const per = rawPer > 0 ? rawPer : 1;
   if (rule.calcMode === 'PER_CYCLE') return mult;
   if (rule.calcMode === 'MANUAL') return mult;
   if (rule.calcMode === 'PER_ITEM_TOTAL') {
     const sum = items.reduce((acc, row) => acc + Math.max(0, Number(row.quantity) || 0), 0);
-    return Number((sum * mult).toFixed(4));
+    return Number(((sum * mult) / per).toFixed(4));
   }
   const match = normType(rule.matchItemType);
   const matched = items.reduce((acc, row) => {
@@ -87,7 +89,7 @@ function calcRulePlanned(rule: ProcessConsumableRule, items: ItemRowState[]): nu
     }
     return acc;
   }, 0);
-  return Number((matched * mult).toFixed(4));
+  return Number(((matched * mult) / per).toFixed(4));
 }
 
 function formatDateInput(raw: string | null | undefined): string {

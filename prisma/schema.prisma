@@ -1220,6 +1220,7 @@ model ProcessConsumableRule {
   calcMode            ProcessConsumableCalcMode @map("calc_mode")
   matchItemType       String?                   @map("match_item_type")
   quantityPerUnit     Decimal                   @default(1) @map("quantity_per_unit") @db.Decimal(18, 4)
+  perQuantity         Decimal                   @default(1) @map("per_quantity") @db.Decimal(18, 4)
   label               String?
   sortOrder           Int                       @default(0) @map("sort_order")
   isActive            Boolean                   @default(true) @map("is_active")

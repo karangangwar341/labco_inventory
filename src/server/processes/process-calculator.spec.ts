@@ -160,4 +160,58 @@ describe('process-calculator', () => {
     expect(rollup.dailyMatrix[0].total).toBe('7');
     expect(rollup.departmentTotals.find((d) => d.departmentName === 'G.S. OPD')?.totalItemsQty).toBe('6');
   });
+
+  it('computes X-per-Y ratio rules accurately (e.g. 4 pieces per 10 of Item B, 1 per 3 exact)', () => {
+    const ratioRules = [
+      {
+        id: 'rule-b',
+        productId: 'prod-raw',
+        unitId: 'unit-pc',
+        calcMode: ProcessConsumableCalcMode.PER_ITEM_MATCH,
+        matchItemType: 'Item B',
+        quantityPerUnit: 4,
+        perQuantity: 10,
+        label: '4 per 10 Item B',
+        sortOrder: 0,
+      },
+      {
+        id: 'rule-total',
+        productId: 'prod-total',
+        unitId: 'unit-pc',
+        calcMode: ProcessConsumableCalcMode.PER_ITEM_TOTAL,
+        quantityPerUnit: 2,
+        perQuantity: 5,
+        label: '2 per 5 total',
+        sortOrder: 1,
+      },
+      {
+        id: 'rule-third',
+        productId: 'prod-third',
+        unitId: 'unit-pc',
+        calcMode: ProcessConsumableCalcMode.PER_ITEM_MATCH,
+        matchItemType: 'Drum',
+        quantityPerUnit: 1,
+        perQuantity: 3,
+        label: '1 per 3 Drum',
+        sortOrder: 2,
+      },
+    ];
+
+    const res = calculatePlannedConsumables(ratioRules, [
+      { itemType: 'Item B', quantity: 10 },
+      { itemType: 'Other', quantity: 2 },
+      { itemType: 'Drum', quantity: 3 },
+    ]);
+
+    expect(res[0].plannedQty.toString()).toBe('4'); // 10 * 4 / 10 = 4
+    expect(res[1].plannedQty.toString()).toBe('6'); // (10 + 2 + 3) * 2 / 5 = 6
+    expect(res[2].plannedQty.toString()).toBe('1'); // 3 * 1 / 3 = 1 (no 0.9999 drift)
+
+    const fractionalRes = calculatePlannedConsumables(ratioRules, [
+      { itemType: 'Item B', quantity: 25 },
+      { itemType: 'Drum', quantity: 1 },
+    ]);
+    expect(fractionalRes[0].plannedQty.toString()).toBe('10'); // 25 * 4 / 10 = 10
+    expect(fractionalRes[2].plannedQty.toString()).toBe('0.3333');
+  });
 });

@@ -1651,6 +1651,7 @@ export class BackupsService {
               calcMode: r.calcMode,
               matchItemType: toOptStr(r.matchItemType),
               quantityPerUnit: toDecStr(r.quantityPerUnit, '1'),
+              perQuantity: toDecStr(r.perQuantity, '1'),
               label: toOptStr(r.label),
               sortOrder: toNum(r.sortOrder, 0),
               isActive: r.isActive !== false,

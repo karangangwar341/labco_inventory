@@ -427,6 +427,16 @@ export class ProcessesService {
           rule.label || `Rule #${i + 1}`,
           rule.calcMode === ProcessConsumableCalcMode.MANUAL,
         );
+        const usesPerQuantity =
+          rule.calcMode === ProcessConsumableCalcMode.PER_ITEM_TOTAL ||
+          rule.calcMode === ProcessConsumableCalcMode.PER_ITEM_MATCH;
+        const perQty = usesPerQuantity
+          ? toPositiveDecimal(
+              rule.perQuantity ?? 1,
+              `${rule.label || `Rule #${i + 1}`} per-item quantity`,
+              false,
+            )
+          : new Prisma.Decimal(1);
 
         await this.validateProductAndUnit(tx, def.projectId, rule.productId, rule.unitId);
 
@@ -447,6 +457,7 @@ export class ProcessesService {
                 ? rule.matchItemType?.trim() || null
                 : null,
             quantityPerUnit: qty,
+            perQuantity: perQty,
             label: rule.label?.trim() || null,
             sortOrder: rule.sortOrder ?? i,
             isActive: true,
@@ -552,6 +563,7 @@ export class ProcessesService {
         calcMode: ProcessConsumableCalcMode;
         matchItemType: string | null;
         quantityPerUnit: Prisma.Decimal;
+        perQuantity?: Prisma.Decimal;
         label: string | null;
         sortOrder: number;
         isActive: boolean;

@@ -12,6 +12,7 @@ export interface CalculableConsumableRule {
   calcMode: ProcessConsumableCalcMode;
   matchItemType?: string | null;
   quantityPerUnit: Prisma.Decimal | string | number;
+  perQuantity?: Prisma.Decimal | string | number | null;
   label?: string | null;
   sortOrder?: number;
   isActive?: boolean;
@@ -70,6 +71,8 @@ export function calculatePlannedConsumables(
 
   return activeRules.map((rule, index) => {
     const multiplier = toDecimal(rule.quantityPerUnit);
+    const rawPerQty = toDecimal(rule.perQuantity ?? 1);
+    const perQty = rawPerQty.gt(0) ? rawPerQty : new Prisma.Decimal(1);
     let plannedQty = new Prisma.Decimal(0);
     let source: ProcessConsumableSource = ProcessConsumableSource.AUTO_FORMULA;
 
@@ -78,12 +81,12 @@ export function calculatePlannedConsumables(
         plannedQty = multiplier;
         break;
       case ProcessConsumableCalcMode.PER_ITEM_TOTAL:
-        plannedQty = totalItemsQty.mul(multiplier);
+        plannedQty = totalItemsQty.mul(multiplier).div(perQty);
         break;
       case ProcessConsumableCalcMode.PER_ITEM_MATCH: {
         const matchKey = normalizeItemType(rule.matchItemType);
         const matchedQty = matchKey ? (qtyByItemType.get(matchKey) ?? new Prisma.Decimal(0)) : new Prisma.Decimal(0);
-        plannedQty = matchedQty.mul(multiplier);
+        plannedQty = matchedQty.mul(multiplier).div(perQty);
         break;
       }
       case ProcessConsumableCalcMode.MANUAL:
